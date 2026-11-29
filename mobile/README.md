@@ -52,6 +52,11 @@ Pour une version à installer : `flutter build apk --release` (Android) ou `flut
    - **Version Play Store sans achats** : l'AAB est construit avec `--dart-define=STORE=play` (`Api.sansAchats`). Google
      impose sa propre facturation pour les pièces et Kopo+, et le paiement externe (mobile money) n'y est pas permis en RDC :
      cette version n'affiche ni prix en francs, ni mobile money, ni « Acheter des pièces ». L'APK du site garde tout.
+   - **Signature par Google Play** : sur le Play Store, Google re-signe l'appli avec sa propre clé (empreinte SHA-256
+     `A1:FC:6A:1A:…:02:F9:A0:C3`, Play Console → Signature d'application). `masano.jks` y sert seulement de clé
+     d'importation. Les deux empreintes sont dans `.well-known/assetlinks.json` pour que les liens masano.online ouvrent
+     l'APK du site comme la version Play. L'APK du site et la version Play ne s'installent pas l'une par-dessus l'autre :
+     il faut désinstaller l'une pour installer l'autre.
    - En local : créer `mobile/android/key.properties` (`storeFile`, `storePassword`, `keyPassword`, `keyAlias=masano`),
      puis `flutter build appbundle --release --dart-define=STORE=play`. Garde la clé et son mot de passe en lieu sûr :
      sans eux, plus de mise à jour possible de l'appli.
