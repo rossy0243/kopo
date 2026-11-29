@@ -47,6 +47,8 @@ function publicEtape(fleuve, r, version) {
   };
 }
 
+const MIN_PREMIER = 5; // joueurs qu'il faut sur une étape avant d'afficher « X % l'ont réussie du premier coup »
+
 function creerFleuve(base, reglages, comptes, social = null) {
   const cfg = () => reglages.get('fleuve') || {};
   const recette = () => G.completerRecette(reglages.get('fleuveRecette'));
@@ -91,6 +93,16 @@ function creerFleuve(base, reglages, comptes, social = null) {
     return (await q.query('SELECT coalesce(max(numero), 0)::int AS n FROM fleuve_etapes WHERE fleuve = $1 AND publie', [fleuve])).rows[0].n;
   }
   // Étape courante : la première étape publiée pas encore réussie (null : tout est fini, la suite arrive).
+  // Réussite du premier coup sur une étape (fleuve.md, « Du premier coup ») : parmi les joueurs qui l'ont tentée,
+  // part de ceux dont le premier essai a réussi. Un essai coupé par un redémarrage ne compte pas.
+  // pct : null tant que moins de MIN_PREMIER joueurs l'ont tentée (étape toute neuve).
+  async function premierCoup(fleuve, numero, q = base) {
+    const r = (await q.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE statut = 'reussi')::int AS ok FROM (
+        SELECT DISTINCT ON (compte_id) compte_id, statut FROM fleuve_essais WHERE fleuve = $1 AND numero = $2 AND statut NOT IN ('en_cours', 'coupe') ORDER BY compte_id, id) t`, [fleuve, numero])).rows[0];
+    const n = r ? r.n : 0;
+    return { joueurs: n, pct: n >= MIN_PREMIER ? Math.round((100 * r.ok) / n) : null };
+  }
+
   function courante(etoiles, publiees) {
     for (let n = 1; n <= publiees; n++) if (!(etoiles.get(n) > 0)) return n;
     return null;
@@ -191,16 +203,27 @@ function creerFleuve(base, reglages, comptes, social = null) {
     // État des deux fleuves pour un joueur : pagaies, étoiles, étapes visibles (jusqu'à la fin du bief en cours).
     async etat(compte) {
       const ouvert = ouvertPour(compte);
-      const p = await pagaiesDe(compte.id);
+      // Toutes les lectures partent en même temps (et les deux fleuves aussi) : la carte s'ouvre en un aller-retour
+      // vers la base au lieu d'une quinzaine à la suite.
+      const [p, rembourse] = await Promise.all([
+        pagaiesDe(compte.id),
+        // Mise de la Bande rendue au lancement (3e écran de la fenêtre « Nouveau »).
+        cfg().lance ? base.query("SELECT coalesce(sum(montant), 0)::int AS n FROM registre_pieces WHERE compte_id = $1 AND motif = 'fermeture_bande'", [compte.id]).then((r) => r.rows[0].n) : null,
+      ]);
       const demain = debutDu(ajouterJours(jourDe(horloge()), 1));
       const res = { ouvert, google: !!compte.auth_id, pagaies: { ...p, retourMs: demain - horloge() }, etoilesVille: seuilVille(), fleuves: {}, lance: cfg().lance || null };
-      // Mise de la Bande rendue au lancement (3e écran de la fenêtre « Nouveau »).
-      if (cfg().lance) res.rembourse = (await base.query("SELECT coalesce(sum(montant), 0)::int AS n FROM registre_pieces WHERE compte_id = $1 AND motif = 'fermeture_bande'", [compte.id])).rows[0].n;
+      if (rembourse !== null) res.rembourse = rembourse;
       if (!ouvert) return res;
-      for (const fleuve of Object.keys(G.FLEUVES)) {
-        if (!fleuveOuvertPour(compte, fleuve)) continue; // interrupteur éteint : le fleuve n'apparaît pas
-        const etoiles = await etoilesDuJoueur(compte.id, fleuve);
-        const publiees = await dernierePubliee(fleuve);
+      const ouverts = Object.keys(G.FLEUVES).filter((fleuve) => fleuveOuvertPour(compte, fleuve)); // interrupteur éteint : le fleuve n'apparaît pas
+      const parFleuve = await Promise.all(ouverts.map((fleuve) => Promise.all([
+        etoilesDuJoueur(compte.id, fleuve),
+        dernierePubliee(fleuve),
+        amisSurLeFleuve(compte.id, fleuve),
+        marquesDe([compte.id], fleuve),
+        base.query("SELECT coalesce(sum(nouvelles), 0)::int AS n FROM fleuve_essais WHERE compte_id = $1 AND fleuve = $2 AND statut = 'reussi' AND debut >= $3", [compte.id, fleuve, debutSemaine()]).then((r) => r.rows[0].n),
+      ])));
+      ouverts.forEach((fleuve, i) => {
+        const [etoiles, publiees, amis, mesMarquesMap, maSemaine] = parFleuve[i];
         const c = courante(etoiles, publiees);
         const reference = c || publiees || 1;
         const finBief = Math.min(publiees, biefDe(reference) * G.ETAPES_PAR_BIEF);
@@ -211,9 +234,7 @@ function creerFleuve(base, reglages, comptes, social = null) {
           etapes.push(e);
         }
         let total = 0; for (const v of etoiles.values()) total += v;
-        const amis = await amisSurLeFleuve(compte.id, fleuve);
-        const mesMarques = (await marquesDe([compte.id], fleuve)).get(compte.id) || { premiers: [], pagayeur: false };
-        const maSemaine = (await base.query("SELECT coalesce(sum(nouvelles), 0)::int AS n FROM fleuve_essais WHERE compte_id = $1 AND fleuve = $2 AND statut = 'reussi' AND debut >= $3", [compte.id, fleuve, debutSemaine()])).rows[0].n;
+        const mesMarques = mesMarquesMap.get(compte.id) || { premiers: [], pagayeur: false };
         // Course de la semaine : moi et mes amis, au nombre d'étoiles nouvelles gagnées depuis lundi.
         const course = [{ id: compte.id, pseudo: compte.pseudo, apparence: (compte.equipes && compte.equipes.avatar) || null, etoiles: maSemaine, moi: true, pagayeur: mesMarques.pagayeur },
           ...amis.filter((a) => a.semaine > 0).map((a) => ({ id: a.id, pseudo: a.pseudo, apparence: a.apparence, etoiles: a.semaine, pagayeur: a.pagayeur }))]
@@ -227,7 +248,7 @@ function creerFleuve(base, reglages, comptes, social = null) {
           marques: mesMarques,
           course: { lignes: course, finMs: debutDu(ajouterJours(lundiDe(jourDe(horloge())), 7)) - horloge(), pieces: piecesCourse(), amis: amis.length },
         };
-      }
+      });
       return res;
     },
 
@@ -236,12 +257,17 @@ function creerFleuve(base, reglages, comptes, social = null) {
       if (!G.FLEUVES[fleuve]) throw erreur('Fleuve inconnu.');
       if (!fleuveOuvertPour(compte, fleuve)) throw erreur(ouvertPour(compte) ? `${leF(fleuve)[0].toUpperCase()}${leF(fleuve).slice(1)} ouvre bientôt.` : 'Le Fleuve arrive bientôt.', 403);
       numero = Math.trunc(Number(numero));
-      const r = (await base.query('SELECT recette, version FROM fleuve_etapes WHERE fleuve = $1 AND numero = $2 AND publie', [fleuve, numero])).rows[0];
+      // Les cinq lectures partent en même temps : la fenêtre de l'étape s'ouvre en un aller-retour vers la base.
+      const [r, etoiles, publiees, p, pc] = await Promise.all([
+        base.query('SELECT recette, version FROM fleuve_etapes WHERE fleuve = $1 AND numero = $2 AND publie', [fleuve, numero]).then((x) => x.rows[0]),
+        etoilesDuJoueur(compte.id, fleuve),
+        dernierePubliee(fleuve),
+        pagaiesDe(compte.id),
+        premierCoup(fleuve, numero),
+      ]);
       if (!r) throw erreur('Cette étape n\'est pas encore ouverte.', 404);
-      const etoiles = await etoilesDuJoueur(compte.id, fleuve);
-      const raison = refus(etoiles, await dernierePubliee(fleuve), numero);
-      const p = await pagaiesDe(compte.id);
-      return { ...publicEtape(fleuve, recetteDe(r), r.version), etoiles: etoiles.get(numero) || 0, refus: raison, pagaies: p, villeEtoiles: estEscale(numero) ? etoilesVille(etoiles, numero) : null, etoilesVille: seuilVille() };
+      const raison = refus(etoiles, publiees, numero);
+      return { ...publicEtape(fleuve, recetteDe(r), r.version), etoiles: etoiles.get(numero) || 0, refus: raison, pagaies: p, villeEtoiles: estEscale(numero) ? etoilesVille(etoiles, numero) : null, etoilesVille: seuilVille(), premierCoup: pc };
     },
 
     // Entrée dans la salle d'une étape : tout est vérifié ici (Google, ouverture, pagaies, ordre des étapes).
@@ -342,6 +368,9 @@ function creerFleuve(base, reglages, comptes, social = null) {
           if (!avant) Object.assign(out, await apresReussite(q, compteId, e.fleuve, e.numero));
         }
         out.pagaies = await pagaiesDe(compteId, q);
+        // Premier essai sur cette étape ? Alors la fin le compare aux autres joueurs.
+        out.premierEssai = (await q.query("SELECT count(*)::int AS n FROM fleuve_essais WHERE compte_id = $1 AND fleuve = $2 AND numero = $3 AND id < $4 AND statut NOT IN ('en_cours', 'coupe')", [compteId, e.fleuve, e.numero, e.id])).rows[0].n === 0;
+        if (out.premierEssai) out.premierCoup = await premierCoup(e.fleuve, e.numero, q);
         return out;
       }).then((out) => {
         // Alertes envoyées après l'enregistrement, sans faire attendre le joueur.
@@ -513,10 +542,55 @@ function creerFleuve(base, reglages, comptes, social = null) {
       if (!(d >= 1 && d <= 60)) throw erreur('Force des robots entre 1 et 60.');
       const rec = recette();
       const e = { ...recetteDe(x), d, testeur: rec.testeur };
-      const l = await G.essais(e, rec.simulations, (e.graine ^ 0x27d4eb2d) >>> 0);
+      const l = await G.essaisEtoiles(e, rec);
       const taux = Math.round((100 * l.filter((r) => r.reussi).length) / Math.max(1, l.length));
-      await ecrireEtape(fleuve, { ...e, ...G.niveauDe(d), taux, seuils: G.seuilsDe(l, rec), horsCible: Math.abs(taux - (e.vise || taux)) > rec.tolerance, modifie: true }, x.publie);
+      await ecrireEtape(fleuve, { ...e, ...G.niveauDe(d), taux, seuils: G.seuilsDe(l, rec), seuilsV: G.SEUILS_VERSION, horsCible: Math.abs(taux - (e.vise || taux)) > rec.tolerance, modifie: true }, x.publie);
       return (await api.etapesAdmin(fleuve, biefDe(numero))).find((y) => y.numero === numero);
+    },
+
+    // Au démarrage (index.js), une fois : les étapes fabriquées avec l'ancien calcul des seuils d'étoiles sont
+    // recalculées (seuils plafonnés par les essais réussis, 3e étoile à la portée d'un quart des réussites, jamais relevés). La version de l'étape ne change pas :
+    // c'est la même étape. Les joueurs qui l'ont déjà réussie avec un score assez haut gagnent les étoiles qui manquaient.
+    async recalculerSeuils() {
+      const rec = recette();
+      const l = (await base.query('SELECT fleuve, numero, recette, version FROM fleuve_etapes ORDER BY fleuve, numero')).rows
+        .filter((x) => G.FLEUVES[x.fleuve] && !((recetteDe(x).seuilsV || 0) >= G.SEUILS_VERSION));
+      let faites = 0, etoiles = 0;
+      for (const x of l) {
+        const e = recetteDe(x);
+        const seuils = await G.recalculerSeuils(e, rec);
+        // Seulement si l'étape n'a pas été refaite entre-temps.
+        const m = await base.query('UPDATE fleuve_etapes SET recette = $4 WHERE fleuve = $1 AND numero = $2 AND version = $3 RETURNING numero',
+          [x.fleuve, x.numero, x.version, JSON.stringify({ ...e, seuils, seuilsV: G.SEUILS_VERSION })]);
+        if (!m.rows.length) continue;
+        faites++;
+        const u = await base.query(`UPDATE fleuve_etoiles SET etoiles = 1 + (score >= $3)::int + (score >= $4)::int, maj_le = now()
+          WHERE fleuve = $1 AND numero = $2 AND etoiles > 0 AND 1 + (score >= $3)::int + (score >= $4)::int > etoiles RETURNING compte_id`, [x.fleuve, x.numero, seuils.deux, seuils.trois]);
+        etoiles += u.rows.length;
+      }
+      if (faites) console.log(`Fleuve : seuils d'étoiles recalculés sur ${faites} étape(s), ${etoiles} joueur(s) gagnent des étoiles.`);
+      return { faites, etoiles };
+    },
+
+    // Au démarrage (index.js) : une étape de Kopo dont la finale est perdue d'avance (donne fixe où un adversaire qui
+    // joue bien sort toujours le premier) reçoit une nouvelle donne gagnable, des robots recalibrés et de nouveaux
+    // seuils. Sa version monte (c'est une autre donne) ; les étoiles déjà gagnées restent.
+    async reparerFinales() {
+      const rec = recette();
+      const l = (await base.query('SELECT fleuve, numero, recette, version FROM fleuve_etapes ORDER BY fleuve, numero')).rows
+        .filter((x) => G.FLEUVES[x.fleuve] === 'kopo');
+      let faites = 0;
+      for (const x of l) {
+        const e = recetteDe(x);
+        const n = await G.reparerFinale({ ...e, numero: x.numero }, rec);
+        if (!n) continue;
+        // Seulement si l'étape n'a pas été refaite entre-temps.
+        const m = await base.query('UPDATE fleuve_etapes SET recette = $4, version = version + 1, maj_le = now() WHERE fleuve = $1 AND numero = $2 AND version = $3 RETURNING numero',
+          [x.fleuve, x.numero, x.version, JSON.stringify({ ...n, finaleReparee: true })]);
+        if (m.rows.length) faites++;
+      }
+      if (faites) console.log(`Fleuve : ${faites} étape(s) avec une finale perdue d'avance ont reçu une donne gagnable.`);
+      return { faites };
     },
 
     // Publie un bief complet (50 étapes), après le bief d'avant.

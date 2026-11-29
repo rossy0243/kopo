@@ -30,7 +30,7 @@ async function devenirAmis(x, y) {
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Joue une partie jusqu'au bout : chaque client humain joue la première action permise.
-async function jouerPartie(joueurs, { robots = 0, jeu = 'kopo', reglages = null, options = {} } = {}) {
+async function jouerPartie(joueurs, { robots = 0, jeu = 'kopo', reglages = null, options = {}, adversaires = null } = {}) {
   const client = new Client(URL_.replace('http', 'ws'));
   const code = 'T' + Math.random().toString(36).slice(2, 5).toUpperCase().replace(/[^A-Z]/g, 'Q').padEnd(3, 'Q');
   const salles = [];
@@ -39,6 +39,7 @@ async function jouerPartie(joueurs, { robots = 0, jeu = 'kopo', reglages = null,
     const salle = salles.length ? await client.joinById(salles[0].roomId, { jeton: j.jeton }) : await client.create(jeu, Object.assign({ jeton: j.jeton, code, rapide: true }, options));
     salle.onMessage('erreur', () => {});
     salle.onMessage('solde', () => {});
+    salle.onMessage('adversaires', (m) => { if (adversaires) adversaires.set(j.compte.id, m); });
     salle.onMessage('vue', (v) => {
       if (v.etat === 'finPartie') fin = fin || v;
       const a = v.manche && v.manche.actions[0];
@@ -68,7 +69,7 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     const salle = parCode && salles.length
       ? await client.join('kopo', { jeton: j.jeton, code })
       : await client.joinOrCreate('kopo', { jeton: j.jeton, publique: true, taille, rapide: true });
-    salle.onMessage('erreur', () => {}); salle.onMessage('solde', () => {});
+    salle.onMessage('erreur', () => {}); salle.onMessage('solde', () => {}); salle.onMessage('adversaires', () => {});
     salle.onMessage('ligue', (m) => ligue.set(j.compte.id, m));
     salle.onMessage('classee', (m) => classee.set(j.compte.id, m.classee));
     salle.onMessage('vue', (v) => {
@@ -393,6 +394,23 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.deepStrictEqual(r[1].joueurs.map((j) => j.pseudo), ['Rabi'], 'un joueur qui m\'a bloqué disparaît');
     assert.deepStrictEqual((await api('/api/recents', { jeton: d.jeton })).json, [], 'aucune partie');
   });
+  await test('fin de partie : le serveur propose d\'ajouter les adversaires humains qui ne sont pas encore amis', async () => {
+    const [a, b, c, d] = [await invite('Fina'), await invite('Fibo'), await invite('Fico'), await invite('Fido')];
+    await devenirAmis(a, b);
+    await api('/api/amis', { methode: 'POST', jeton: a.jeton, corps: { cible: d.compte.id } }); // demande déjà envoyée
+    const recus = new Map();
+    await jouerPartie([a, b, c, d], { adversaires: recus });
+    assert.deepStrictEqual((recus.get(a.compte.id) || []).map((j) => j.pseudo), ['Fico'], 'ni l\'ami, ni la demande en cours');
+    const pourD = recus.get(d.compte.id) || [];
+    assert.deepStrictEqual(pourD.map((j) => j.pseudo).sort(), ['Fibo', 'Fico', 'Fina']);
+    assert.strictEqual(pourD.find((j) => j.pseudo === 'Fina').recue, true, 'Fina l\'a déjà demandé : à accepter');
+    const avecRobot = new Map();
+    await jouerPartie([c, await invite('Fiseul')], { robots: 1, adversaires: avecRobot });
+    assert.ok([...avecRobot.values()].every((l) => l.every((j) => j.id)), 'jamais de robot dans la liste');
+    const seul = new Map();
+    await jouerPartie([await invite('Fisolo')], { robots: 2, adversaires: seul });
+    assert.strictEqual(seul.size, 0, 'seul contre les robots : rien à proposer');
+  });
   await test('un joueur banni ne peut pas entrer dans une salle', async () => {
     const x = await invite('Tricheur');
     await srv.base.query("UPDATE comptes SET statut = 'banni' WHERE id = $1", [x.compte.id]);
@@ -581,7 +599,7 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     let fin = null;
     for (const j of js) {
       const salle = await client.joinOrCreate('kopo-mise', { jeton: j.jeton, publique: true, taille: 3, mise: 'bronze', rapide: true });
-      salle.onMessage('erreur', () => {}); salle.onMessage('solde', () => {}); salle.onMessage('classee', () => {});
+      salle.onMessage('erreur', () => {}); salle.onMessage('solde', () => {}); salle.onMessage('adversaires', () => {}); salle.onMessage('classee', () => {});
       salle.onMessage('mise', (m) => mises.set(j.compte.id, m));
       salle.onMessage('pot', (m) => pots.set(j.compte.id, m));
       salle.onMessage('vue', (v) => {
@@ -613,7 +631,7 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     let fin = null;
     for (const j of js) {
       const salle = await client.joinOrCreate('inter8-mise', { jeton: j.jeton, publique: true, taille: 3, mise: 'bronze', rapide: true });
-      salle.onMessage('erreur', () => {}); salle.onMessage('solde', () => {}); salle.onMessage('classee', () => {});
+      salle.onMessage('erreur', () => {}); salle.onMessage('solde', () => {}); salle.onMessage('adversaires', () => {}); salle.onMessage('classee', () => {});
       salle.onMessage('mise', (m) => mises.set(j.compte.id, m));
       salle.onMessage('pot', (m) => pots.set(j.compte.id, m));
       salle.onMessage('vue', (v) => {
@@ -1898,7 +1916,7 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
       // Kopo : 1 robot, partie jouée jusqu'au bout ; ni pièces ni ligue, mais comptée en entraînement.
       const solde = (await api('/api/moi', { jeton: x.jeton })).json.compte.solde;
       salle = await client.create('entrainement', { jeton: x.jeton, robots: 1, rapide: true });
-      salle.onMessage('erreur', () => {}); salle.onMessage('solde', () => {});
+      salle.onMessage('erreur', () => {}); salle.onMessage('solde', () => {}); salle.onMessage('adversaires', () => {});
       salle.onMessage('vue', (v) => {
         premiere = premiere || v;
         if (v.etat === 'finPartie') fin = fin || v;
@@ -1972,6 +1990,23 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual((await api('/api/v1/push', { jeton: b.jeton })).json.natifs.length, 0);
   });
   // --- Stickers animés : utilisations vendues (plus tard) ou offertes par l'admin, envoi vérifié et décompté
+  await test('page Recharger : pièces et Kopo+ ensemble, numéro WhatsApp des commandes réglé dans le tableau de bord', async () => {
+    const a = await invite('Rechargeur' + Date.now() % 1000);
+    let R = (await api('/api/v1/recharger', { jeton: a.jeton })).json;
+    assert.strictEqual(R.whatsapp, null); assert.strictEqual(R.compte, a.compte.pseudo + '#' + a.compte.numero);
+    assert.ok(R.pieces.bouquets.length >= 3 && R.kopoPlus.formules.length === 2 && R.kopoPlus.actif === false);
+    assert.strictEqual((await api('/api/v1/recharger')).statut, 401);
+    const mettre = (whatsapp) => api('/admin/api/reglages/achat', { methode: 'PUT', jeton: adminJeton, corps: { valeur: { whatsapp } } });
+    for (const faux of ['abc', '12', '0812345678', '+243 81 234 567 890 123']) assert.strictEqual((await mettre(faux)).statut, 400, faux);
+    assert.strictEqual((await mettre('+243 81-234-5678')).statut, 200);
+    R = (await api('/api/v1/recharger', { jeton: a.jeton })).json;
+    assert.strictEqual(R.whatsapp, '243812345678');
+    assert.strictEqual((await api('/api/v1/bouquets', { jeton: a.jeton })).json.whatsapp, '243812345678');
+    assert.strictEqual((await api('/api/v1/abonnement', { jeton: a.jeton })).json.whatsapp, '243812345678');
+    assert.ok(!('whatsapp' in (await api('/api/config')).json), 'jamais dans la config publique (lue par les applis des stores)');
+    assert.strictEqual((await mettre('')).statut, 200);
+    assert.strictEqual((await api('/api/v1/recharger', { jeton: a.jeton })).json.whatsapp, null);
+  });
   await test('bouquets de pièces : du moins cher au plus cher, 40 000 FC au plus, taux des stickers, livrés par l\'admin', async () => {
     const a = await invite('Acheteur' + Date.now() % 1000);
     const B = (await api('/api/v1/bouquets', { jeton: a.jeton })).json;
@@ -2039,6 +2074,41 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.ok(apres.activations.find((l) => l.id === mois.id).annule_le);
     assert.strictEqual((await api('/api/moi', { jeton: a.jeton })).json.compte.kopoPlus, false);
     assert.ok((await api('/admin/api/journal', { jeton: adminJeton })).json.some((l) => l.action === 'abonnement:annule'));
+  });
+  await test('Kopo+ offert par l\'admin : à un joueur ou un groupe, jours ajoutés, message dans le jeu, annulable', async () => {
+    const a = await invite('KpOffA'), b = await invite('KpOffB');
+    const nomA = a.compte.pseudo + '#' + a.compte.numero;
+    const avant = (await api('/admin/api/abonnements', { jeton: adminJeton })).json;
+    assert.ok(avant.criteres.some((c) => c.id === 'kopoPlus'));
+    // Refus : pas de message, jours hors limites, pas admin.
+    assert.strictEqual((await api('/admin/api/abonnements/offrir', { methode: 'POST', jeton: adminJeton, corps: { cible: { type: 'joueur', joueur: nomA }, jours: 7, message: '' } })).statut, 400);
+    assert.strictEqual((await api('/admin/api/abonnements/offrir', { methode: 'POST', jeton: adminJeton, corps: { cible: { type: 'joueur', joueur: nomA }, jours: 0, message: 'Merci beaucoup' } })).statut, 400);
+    assert.strictEqual((await api('/admin/api/abonnements/offrir', { methode: 'POST', jeton: a.jeton, corps: { cible: { type: 'tous' }, jours: 7, message: 'Merci beaucoup' } })).statut, 401);
+    // Un joueur : 7 jours à partir de maintenant, puis un mois payé s'ajoute.
+    const r = await api('/admin/api/abonnements/offrir', { methode: 'POST', jeton: adminJeton, corps: { cible: { type: 'joueur', joueur: nomA }, jours: 7, message: 'Merci pour ta patience !', push: true } });
+    assert.strictEqual(r.statut, 200); assert.strictEqual(r.json.joueurs, 1);
+    let moi = (await api('/api/moi', { jeton: a.jeton })).json.compte;
+    assert.strictEqual(moi.kopoPlus, true);
+    assert.ok(Math.abs(new Date(moi.kopoPlusJusqu) - (Date.now() + 7 * 864e5)) < 120e3);
+    const n = (await api('/api/notifications', { jeton: a.jeton })).json.liste.find((x) => x.donnees && x.donnees.abonnement === 'cadeau');
+    assert.strictEqual(n.type, 'cadeau');
+    assert.strictEqual(n.donnees.message, 'Merci pour ta patience ! (+7 jours de Kopo+)');
+    // Le groupe « Abonnés Kopo+ » : A est prolongé (jours ajoutés à ce qui reste), B (pas abonné) non.
+    const k = await api('/admin/api/abonnements/compter', { methode: 'POST', jeton: adminJeton, corps: { cible: { type: 'groupe', criteres: { kopoPlus: true } } } });
+    assert.ok(k.json.joueurs >= 1);
+    const g = await api('/admin/api/abonnements/offrir', { methode: 'POST', jeton: adminJeton, corps: { cible: { type: 'groupe', criteres: { kopoPlus: true } }, jours: 3, message: 'Trois jours de plus pour vous' } });
+    assert.strictEqual(g.json.joueurs, k.json.joueurs);
+    moi = (await api('/api/moi', { jeton: a.jeton })).json.compte;
+    assert.ok(Math.abs(new Date(moi.kopoPlusJusqu) - (Date.now() + 10 * 864e5)) < 120e3);
+    assert.strictEqual((await api('/api/moi', { jeton: b.jeton })).json.compte.kopoPlus, false);
+    // Hors des ventes, et chaque ligne s'annule (ses jours seulement).
+    const liste = (await api('/admin/api/abonnements', { jeton: adminJeton })).json;
+    assert.strictEqual(liste.francs30j, avant.francs30j);
+    assert.strictEqual(liste.activations30j, avant.activations30j);
+    const ligne = liste.activations.find((l) => l.compte === a.compte.id && l.formule === 'cadeau' && l.jours === 3);
+    const x = await api(`/admin/api/abonnements/${ligne.id}/annuler`, { methode: 'POST', jeton: adminJeton });
+    assert.ok(Math.abs(new Date(x.json.jusqu) - (Date.now() + 7 * 864e5)) < 120e3);
+    assert.ok((await api('/admin/api/journal', { jeton: adminJeton })).json.some((l) => l.action === 'abonnement:offert'));
   });
   await test('bienvenue : essai Kopo+ de 7 jours (une fois, compte Google) et rappel la veille de la fin', async () => {
     const inv = await invite('EssaiInvite');
@@ -2490,7 +2560,41 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual(FS.etoilesDe({ reussi: true, score: 9 }, { deux: 6, trois: 9 }), 3);
     const s = FG.seuilsDe([3, 3, 3, 3].map((score) => ({ score })));
     assert.ok(s.deux <= 3 && s.trois <= 3, 'jamais au-dessus du meilleur essai');
+    // Les gros scores viennent des essais ratés : les seuils sont abaissés à ce qu'atteignent les essais réussis.
+    const mix = [...Array(80)].map((_, i) => ({ reussi: false, score: 10 + (i % 30) })).concat([...Array(20)].map((_, i) => ({ reussi: true, score: 2 + (i % 6) })));
+    const sm = FG.seuilsDe(mix);
+    assert.ok(sm.trois <= 7 && sm.deux < sm.trois, 'seuils atteignables en réussissant : ' + JSON.stringify(sm));
+    assert.ok(mix.filter((r) => r.reussi && r.score >= sm.trois).length >= 2, 'des essais réussis ont la 3e étoile');
+    // 3e étoile jamais réservée à la chance : sortir premier ou gagner la finale arrive 6 fois sur 100 réussites,
+    // les seuils descendent pour qu'au moins un quart des réussites ait la 3e étoile, et la moitié la 2e.
+    const rare = [...Array(100)].map((_, i) => ({ reussi: true, score: i < 6 ? 13 : i < 30 ? 2 : 1 })).concat([...Array(100)].map(() => ({ reussi: false, score: 0 })));
+    const sr = FG.seuilsDe(rare), part = (v) => rare.filter((r) => r.reussi && r.score >= v).length;
+    assert.ok(part(sr.trois) >= 25 && part(sr.deux) >= 50 && sr.deux <= sr.trois, 'plancher des étoiles : ' + JSON.stringify(sr));
+    // Finale perdue d'avance : petites cartes contre grosses cartes des mêmes couleurs. Fabrication : toujours gagnable.
+    const FD = require('../src/fleuve-donne');
+    assert.strictEqual(FD.finaleGagnable({ moi: ['2P', '3P', '2C', '3C'], adv: ['10P', '9P', '10C', '9C'] }, 'moi'), false);
+    assert.strictEqual(FD.finaleGagnable({ moi: ['10P', '9P', '10C', '9C'], adv: ['2P', '3P', '2C', '3C'] }, 'adv'), true);
+    assert.strictEqual(FD.finaleGagnable({ moi: ['2P', '3P', '4P', '5P'], adv: ['10P', '9P', '10C', '9C'] }, 'adv'), true, 'Katapss');
+    for (let n = 1; n <= 20; n++) assert.ok(FD.finaleOk(FG.candidat('congo', n, FG.RECETTE_DEFAUT, require('../../moteur/kopo-moteur.js').hasard(n), [])), 'finale gagnable, étape ' + n);
+    // Quand les essais réussis font les meilleurs scores (cas courant au Kopo), rien ne change.
+    const bon = [...Array(50)].map((_, i) => ({ reussi: i >= 25, score: i }));
+    assert.deepStrictEqual(FG.seuilsDe(bon), FG.seuilsDe(bon.map((r) => ({ score: r.score }))));
     assert.strictEqual(FS.texteObjectif({ type: 'manches', n: 3 }), 'Qualifie-toi pour 3 manches');
+    // Vrai joueur : il sort le premier du duel final pendant son coup ; l'étape (2 manches au plus) s'arrête avant
+    // que la salle close la partie. La victoire compte quand même (+10).
+    const sv = FS.creerSuivi('moi', { jeu: 'kopo', objectif: { type: 'premier', m: 2 } });
+    const m1 = { sieges: ['moi', 'a', 'b'], qualifies: ['a', 'moi'], phase: 'terminee' };
+    sv.observer({ joueurs: [1, 2, 3], restants: ['moi', 'a'], manche: m1, elimines: ['b'], etat: 'finManche' });
+    assert.strictEqual(sv.fini(), false);
+    sv.observer({ joueurs: [1, 2, 3], restants: ['moi', 'a'], manche: { sieges: ['a', 'moi'], qualifies: ['moi'], phase: 'jeu' }, elimines: ['b'], etat: 'manche' });
+    assert.strictEqual(sv.fini(), true);
+    const rv = sv.resultat();
+    assert.deepStrictEqual([rv.reussi, rv.gagne, rv.place, rv.score], [true, true, 1, 12], 'sorti 2e puis finale gagnée : 1 + 1 + 10');
+  });
+  await test('Fleuve : dur dès le bief 1, puis de plus en plus dur', () => {
+    const vise = (n) => FG.tauxVise(FG.noteVisee(n));
+    for (let n = 1; n <= FG.ETAPES_PAR_BIEF; n++) assert.ok(vise(n) <= 50, `étape ${n} : ${vise(n)} % visés, trop facile`);
+    assert.ok(vise(FG.ETAPES_PAR_BIEF * 9 + 1) < vise(1), 'le bief 10 plus dur que le bief 1');
   });
   await test('Fleuve : réglages vérifiés, fermé par défaut', async () => {
     assert.strictEqual(srv.reglages.get('fleuve').etat, 'ferme');
@@ -2523,6 +2627,39 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.deepStrictEqual([m.statut, m.json.d, m.json.publie], [200, 2, true]);
     assert.ok((await api('/admin/api/journal', { jeton: adminJeton })).json.some((x) => x.action === 'fleuve:publier'));
   });
+  await test('Fleuve : les seuils d\'étoiles d\'avant sont recalculés une fois, jamais relevés', async () => {
+    const lire = async (n) => { const r = (await srv.base.query("SELECT recette, version FROM fleuve_etapes WHERE fleuve = 'congo' AND numero = $1", [n])).rows[0]; return { ...r, recette: typeof r.recette === 'string' ? JSON.parse(r.recette) : r.recette }; };
+    const avant = await lire(5);
+    assert.strictEqual(avant.recette.seuilsV, FG.SEUILS_VERSION, 'nouvelle étape : déjà au bon calcul');
+    // Une étape « d'avant » avec des seuils impossibles, et un joueur qui l'a réussie avec 1 étoile.
+    const { seuilsV, ...vieille } = avant.recette;
+    await srv.base.query("UPDATE fleuve_etapes SET recette = $1 WHERE fleuve = 'congo' AND numero = 5", [JSON.stringify({ ...vieille, seuils: { deux: 900, trois: 999 } })]);
+    const id = (await srv.base.query('SELECT id FROM comptes ORDER BY id LIMIT 1')).rows[0].id;
+    await srv.base.query("INSERT INTO fleuve_etoiles (compte_id, fleuve, numero, etoiles, score) VALUES ($1, 'congo', 5, 1, 500)", [id]);
+    const r = await srv.fleuve.recalculerSeuils();
+    assert.deepStrictEqual(r, { faites: 1, etoiles: 1 });
+    const apres = await lire(5);
+    assert.strictEqual(apres.version, avant.version, 'même étape, même version');
+    assert.strictEqual(apres.recette.seuilsV, FG.SEUILS_VERSION);
+    assert.ok(apres.recette.seuils.trois < 999 && apres.recette.seuils.deux <= apres.recette.seuils.trois, JSON.stringify(apres.recette.seuils));
+    assert.strictEqual((await srv.base.query("SELECT etoiles FROM fleuve_etoiles WHERE compte_id = $1 AND fleuve = 'congo' AND numero = 5", [id])).rows[0].etoiles, 3);
+    assert.deepStrictEqual(await srv.fleuve.recalculerSeuils(), { faites: 0, etoiles: 0 }, 'une seule fois');
+    await srv.base.query("DELETE FROM fleuve_etoiles WHERE compte_id = $1 AND fleuve = 'congo' AND numero = 5", [id]);
+  });
+  await test('Fleuve : une finale perdue d\'avance reçoit une donne gagnable au démarrage', async () => {
+    const FD = require('../src/fleuve-donne');
+    const lire = async (n) => { const r = (await srv.base.query("SELECT recette, version FROM fleuve_etapes WHERE fleuve = 'congo' AND numero = $1", [n])).rows[0]; return { ...r, recette: typeof r.recette === 'string' ? JSON.parse(r.recette) : r.recette }; };
+    const avant = await lire(6);
+    let g = 1;
+    while (FD.finaleOk({ ...avant.recette, graine: g })) g++;
+    await srv.base.query("UPDATE fleuve_etapes SET recette = $1 WHERE fleuve = 'congo' AND numero = 6", [JSON.stringify({ ...avant.recette, graine: g })]);
+    assert.deepStrictEqual(await srv.fleuve.reparerFinales(), { faites: 1 });
+    const apres = await lire(6);
+    assert.ok(FD.finaleOk(apres.recette) && apres.recette.graine !== g, 'nouvelle donne gagnable');
+    assert.strictEqual(apres.version, avant.version + 1);
+    assert.strictEqual(apres.recette.objectif.type, avant.recette.objectif.type, 'même objectif');
+    assert.deepStrictEqual(await srv.fleuve.reparerFinales(), { faites: 0 }, 'rien à refaire');
+  });
   await test('Fleuve : fermé aux joueurs, puis aux testeurs, puis ouvert', async () => {
     gF = await connexionG('sb-fleuve-a', { providerId: 'g-fleuve-a' });
     assert.strictEqual((await api('/api/fleuve', { jeton: gF.jeton })).json.ouvert, false);
@@ -2537,6 +2674,15 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.deepStrictEqual([e.ouvert, e.pagaies.restantes, e.fleuves.congo.courante, e.fleuves.congo.etapes.length, e.fleuves.niger.courante], [true, 5, 1, 50, null]);
     const d2 = (await api('/api/fleuve/congo/2', { jeton: gF.jeton })).json;
     assert.match(d2.refus, /d'abord/);
+    assert.deepStrictEqual(d2.premierCoup, { joueurs: 0, pct: null }, 'étape toute neuve');
+    // « X % l'ont réussie du premier coup » : seul le premier essai de chacun compte, à partir de 5 joueurs.
+    const ids = (await srv.base.query('SELECT id FROM comptes ORDER BY id LIMIT 5')).rows.map((x) => x.id);
+    const essai = (id, statut) => srv.base.query("INSERT INTO fleuve_essais (compte_id, fleuve, numero, version, statut) VALUES ($1, 'congo', 3, 1, $2)", [id, statut]);
+    for (const [i, st] of [[0, 'reussi'], [1, 'rate'], [1, 'reussi'], [2, 'coupe'], [2, 'reussi'], [3, 'parti']]) await essai(ids[i], st);
+    assert.deepStrictEqual((await api('/api/fleuve/congo/3', { jeton: gF.jeton })).json.premierCoup, { joueurs: 4, pct: null }, 'moins de 5 joueurs');
+    await essai(ids[4], 'rate');
+    assert.deepStrictEqual((await api('/api/fleuve/congo/3', { jeton: gF.jeton })).json.premierCoup, { joueurs: 5, pct: 40 });
+    await srv.base.query("DELETE FROM fleuve_essais WHERE fleuve = 'congo' AND numero = 3");
     const inv = await invite('SansGF' + Date.now() % 1000);
     await assert.rejects(new Client(URL_.replace('http', 'ws')).create('fleuve', { jeton: inv.jeton, fleuve: 'congo', numero: 1 }), /Google/);
     await assert.rejects(new Client(URL_.replace('http', 'ws')).create('fleuve', { jeton: gF.jeton, fleuve: 'congo', numero: 2 }), /d'abord/);
@@ -2544,9 +2690,10 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
   await test('Fleuve : une étape jouée dans la salle, jusqu\'au résultat', async () => {
     const client = new Client(URL_.replace('http', 'ws'));
     const salle = await client.create('fleuve', { jeton: gF.jeton, fleuve: 'congo', numero: 1, rapide: true });
-    let debut = null, fin = null, robots = 0;
+    let debut = null, fin = null, robots = 0, finDirect = null;
+    const directs = [];
     salle.onMessage('erreur', () => {});
-    salle.onMessage('fleuve', (m) => { if (m.fin) fin = m; else debut = m; });
+    salle.onMessage('fleuve', (m) => { if (m.fin) { fin = m; finDirect = directs[directs.length - 1]; } else if (m.direct) directs.push(m.direct); else debut = m; });
     salle.onMessage('vue', (v) => {
       robots = v.joueurs.filter((j) => j.robot).length;
       const a = v.manche && (v.manche.actions.find((x) => x.type === 'jouer') || v.manche.actions.find((x) => x.type !== 'katapss'));
@@ -2558,8 +2705,32 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.ok(fin, 'résultat reçu');
     assert.strictEqual(robots, debut.etape.joueurs - 1);
     const e = (await api('/api/fleuve', { jeton: gF.jeton })).json;
+    // La jauge en direct : dès le départ, puis à chaque changement ; la dernière annonce le verdict de la fin.
+    assert.ok(directs.length >= 1 && directs[0].texte === debut.etape.texte && directs[0].seuils, 'jauge au départ');
+    assert.deepStrictEqual([finDirect.etat === 'ok', finDirect.score], [fin.reussi, fin.score], 'jauge = verdict');
+    assert.ok(directs.every((d, i) => i === 0 || d.score >= directs[i - 1].score), 'le score ne recule jamais');
+    // Premier essai sur l'étape : la fin le compare aux autres (étape toute neuve ici : pas encore de pourcentage).
+    assert.deepStrictEqual([fin.premierEssai, fin.premierCoup], [true, { joueurs: 1, pct: null }]);
     if (fin.reussi) assert.deepStrictEqual([fin.etoiles >= 1, fin.pagaies.restantes, e.fleuves.congo.courante, fin.double, fin.pieces], [true, 5, 2, true, fin.etoiles * 10]);
     else assert.deepStrictEqual([fin.etoiles, fin.pagaies.restantes, e.fleuves.congo.courante], [0, 4, 1]);
+  });
+  await test('Fleuve : jauge en direct, objectif en danger puis raté', () => {
+    const sv = FS.creerSuivi('a', { jeu: 'kopo', objectif: { type: 'ramasser', n: 1, m: 3 } });
+    const m = { sieges: ['a', 'b', 'c'], mains: { a: ['5C'], b: ['6C'], c: ['7C'] }, enJeu: ['a', 'b', 'c'], joueurCourant: 'b', qualifies: [] };
+    const s = { joueurs: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], restants: ['a', 'b', 'c'], elimines: [], manche: m, etat: 'manche' };
+    sv.observer(s);
+    assert.deepStrictEqual(sv.direct(), { score: 0, prog: 'ramassé 0/1', val: 0, etat: 'en_cours' });
+    sv.surAction(s, m, { joueur: 'a', type: 'ramasser' }, null, 'a'); sv.observer(s);
+    assert.strictEqual(sv.direct().etat, 'danger');
+    m.qualifies = [{ joueur: 'a' }]; sv.observer(s);
+    assert.deepStrictEqual(sv.direct(), { score: 2, prog: 'ramassé 1/1', val: 0.33, etat: 'danger' });
+    sv.surAction(s, m, { joueur: 'a', type: 'ramasser' }, null, 'a'); sv.observer(s);
+    assert.deepStrictEqual(sv.direct(), { score: 2, prog: 'ramassé 2/1', val: 0.33, etat: 'rate' });
+    const q = FS.creerSuivi('a', { jeu: 'kopo', objectif: { type: 'manches', n: 1 } });
+    const m2 = { ...m, qualifies: [] }; q.observer({ ...s, manche: m2 });
+    assert.deepStrictEqual(q.direct(), { score: 0, prog: '0/1', val: 0, etat: 'en_cours' });
+    m2.qualifies = [{ joueur: 'b' }, { joueur: 'a' }]; q.observer({ ...s, manche: m2 });
+    assert.deepStrictEqual(q.direct(), { score: 1, prog: '1/1 ✓', val: 1, etat: 'ok' });
   });
   await test('Fleuve : une étape du Niger (Inter (8)) jouée dans la salle', async () => {
     const e = await FG.fabriquerEtape('niger', 1, { recette: recetteRapide, graine: 12345 });
@@ -2568,7 +2739,7 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     const salle = await client.create('fleuve', { jeton: gF.jeton, fleuve: 'niger', numero: 1, rapide: true });
     let debut = null, fin = null, jeu = null;
     salle.onMessage('erreur', () => {});
-    salle.onMessage('fleuve', (m) => { if (m.fin) fin = m; else debut = m; });
+    salle.onMessage('fleuve', (m) => { if (m.fin) fin = m; else if (!m.direct) debut = m; });
     salle.onMessage('vue', (v) => {
       jeu = v.jeu || jeu;
       const a = v.manche && v.manche.actions && (v.manche.actions.find((x) => x.type === 'jouer') || v.manche.actions[0]);
@@ -2777,6 +2948,47 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     const adm = (await api('/admin/api/fleuve', { jeton: adminJeton })).json;
     assert.deepStrictEqual([adm.fleuves.nil.etat, adm.fleuves.nil.villes, adm.fleuves.kasai.etat], ['testeurs', 15, 'ferme']);
     await api('/admin/api/reglages/fleuve', { methode: 'PUT', jeton: adminJeton, corps: { valeur: { ...srv.reglages.get('fleuve'), fleuves: { nil: 'ferme' } } } });
+  });
+  await test('Pages légales : reprises des fichiers, modifiées dans le tableau de bord, servies au site et aux applis', async () => {
+    const { nettoyerHtml } = require('../src/legal');
+    let l = (await api('/api/legal')).json.pages;
+    assert.deepStrictEqual(l.map((p) => p.cle), ['conditions', 'confidentialite']);
+    let p = (await api('/api/legal/conditions')).json;
+    assert.strictEqual(p.titre, "Conditions d'utilisation");
+    assert.strictEqual(p.version, '2026-11-27'); assert.strictEqual(p.versionTexte, '27 novembre 2026');
+    assert.match(p.html, /^<h2>1\. Qui édite Masano<\/h2>/); assert.ok(!/<\/main>|<script|<nav/.test(p.html));
+    const conf = (await api('/api/legal/confidentialite')).json;
+    assert.match(conf.html, /<table>/); assert.match(conf.html, /id="suppression"/, 'les ancres restent (lien « ces indications » des CGU)');
+    assert.strictEqual((await api('/api/legal/inconnue')).statut, 404);
+    assert.strictEqual((await api('/admin/api/legal')).statut, 401, 'réservé à l\'admin');
+    // Modifier : en ligne tout de suite, nettoyé, l'ancienne version gardée.
+    let r = await api('/admin/api/legal/conditions', { methode: 'PUT', jeton: adminJeton, corps: { titre: "Conditions d'utilisation", version: '2026-11-27', html: '<h2 onclick="x()">1. Nouveau</h2><script>alert(1)</script><p>Texte <a href="javascript:alert(1)">piège</a> <a href="https://masano.online/">site</a> <img src=x onerror=alert(1)></p>' } });
+    assert.strictEqual(r.statut, 200, JSON.stringify(r.json));
+    p = (await api('/api/legal/conditions')).json;
+    assert.strictEqual(p.html, '<h2>1. Nouveau</h2><p>Texte <a>piège</a> <a href="https://masano.online/" target="_blank" rel="noopener">site</a> </p>');
+    assert.strictEqual(p.versionTexte, '27 novembre 2026');
+    const a = (await api('/admin/api/legal/conditions', { jeton: adminJeton })).json;
+    assert.strictEqual(a.historique.length, 1); assert.strictEqual(a.historique[0].version, '2026-11-27');
+    const v = (await api('/admin/api/legal/conditions/versions/' + a.historique[0].id, { jeton: adminJeton })).json;
+    assert.match(v.html, /Qui édite Masano/);
+    assert.strictEqual((await api('/admin/api/legal/conditions', { methode: 'PUT', jeton: adminJeton, corps: { ...v, visible: false } })).statut, 400, 'les CGU restent visibles');
+    assert.strictEqual((await api('/admin/api/legal/conditions', { methode: 'PUT', jeton: adminJeton, corps: v })).statut, 200, 'version remise');
+    assert.strictEqual((await api('/admin/api/legal/conditions', { methode: 'DELETE', jeton: adminJeton })).statut, 400);
+    // Ajouter une page : elle apparaît dans les liens de /config (Paramètres du site et des applis).
+    assert.strictEqual((await api('/admin/api/legal/Mauvaise%20cle', { methode: 'PUT', jeton: adminJeton, corps: { titre: 'X', version: '2026-11-27', html: '<p>x</p>' } })).statut, 400);
+    r = await api('/admin/api/legal/mentions-legales', { methode: 'PUT', jeton: adminJeton, corps: { titre: 'Mentions légales', version: '2026-11-27', html: '<p>Éditeur : Masano.</p>' } });
+    assert.strictEqual(r.statut, 200);
+    const cfg = (await api('/api/config')).json;
+    assert.deepStrictEqual(cfg.liens.pages.map((x) => x.cle), ['conditions', 'confidentialite', 'mentions-legales']);
+    assert.match(cfg.liens.pages[2].lien, /legal\/page\.html\?p=mentions-legales$/);
+    assert.match(cfg.liens.pages[0].lien, /legal\/conditions\.html$/);
+    await api('/admin/api/legal/mentions-legales', { methode: 'PUT', jeton: adminJeton, corps: { titre: 'Mentions légales', version: '2026-11-27', html: '<p>x</p>', visible: false } });
+    assert.strictEqual((await api('/api/config')).json.liens.pages.length, 2, 'page cachée : plus de lien');
+    assert.strictEqual((await api('/admin/api/legal/mentions-legales', { methode: 'DELETE', jeton: adminJeton })).statut, 200);
+    assert.strictEqual((await api('/api/legal/mentions-legales')).statut, 404);
+    const j = (await api('/admin/api/journal', { jeton: adminJeton })).json;
+    assert.ok(j.some((x) => x.action === 'legal:modifier' && x.cible === 'conditions'));
+    assert.strictEqual(nettoyerHtml('<style>a{}</style><iframe src=x></iframe><p class="a-completer" style="color:red">ok</p>'), '<p class="a-completer">ok</p>');
   });
   await srv.arreter();
   console.log(`\n${reussis} tests réussis, ${echecs} en échec.`);

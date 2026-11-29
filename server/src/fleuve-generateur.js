@@ -7,6 +7,7 @@ const SK = require('../../src/kopo-salle.js');
 const SI = require('../../src/inter8-salle.js');
 const K = require('../../moteur/kopo-moteur.js');
 const { OBJECTIFS, creerSuivi } = require('./fleuve-suivi');
+const { finaleOk } = require('./fleuve-donne');
 
 // Le jeu de chaque fleuve : le Congo, le Kasaï et le Nil au Kopo ; le Niger et l'Oubangui à l'Inter (8).
 // Chaque fleuve a son interrupteur dans l'admin (réglage fleuve.fleuves) ; le Congo et le Niger sont ouverts au départ.
@@ -32,7 +33,9 @@ const PIEGES = {
 const RECETTE_DEFAUT = {
   courbe: { depart: 8, parBief: 6 }, // note de la 1re étape, et de combien tout le cycle monte à chaque bief
   cycle: [-6, -4, 0, 2, 4, 6, 8, 10, 14, 28], // décalage de chaque étape d'une ville (10 = l'escale, la plus dure)
-  taux: { facile: 92, dur: 25 }, // réussite visée (robot Fort à la place du joueur) pour une note de 1 et de 100
+  // Réussite visée (robot Fort à la place du joueur) pour une note de 1 et de 100. Le Fleuve est dur dès
+  // le bief 1 (environ 50 % à 36 % de réussite), puis de plus en plus dur jusqu'à 10 %.
+  taux: { facile: 50, dur: 10 },
   tolerance: 12, // écart accepté entre la réussite obtenue et la réussite visée (en points)
   etoiles: { deux: 50, trois: 15 }, // 2 étoiles : mieux que la moitié des essais ; 3 : parmi les 15 % meilleurs
   simulations: 200, // essais pour les seuils d'étoiles
@@ -125,19 +128,63 @@ function seuil(scores, pct) {
   for (let v = tries[0]; v <= max; v++) if (tries.filter((x) => x >= v).length / n <= pct / 100) return Math.max(1, v);
   return Math.max(1, max);
 }
-function seuilsDe(l, recette) {
-  const e = (recette || RECETTE_DEFAUT).etoiles;
-  const scores = l.map((r) => r.score);
-  let deux = seuil(scores, e.deux), trois = seuil(scores, e.trois);
-  // Toujours atteignables, et la 3e plus dure que la 2e quand les scores le permettent.
+// Version du calcul des seuils (2 : plafonnés par les essais réussis ; 3 : plancher, la 3e étoile atteinte par au
+// moins un quart des essais réussis). Les étapes d'avant sont recalculées au démarrage.
+const SEUILS_VERSION = 3;
+// Remet la 3e étoile au-dessus de la 2e quand les scores le permettent (scores : ceux des essais). rare : nombre
+// d'essais qu'il faut au moins au-dessus pour monter la 3e étoile ; sinon c'est la 2e qui descend.
+function ordonner(deux, trois, scores, rare = 1) {
   const valeurs = [...new Set(scores)].sort((a, b) => a - b);
   if (trois <= deux) {
-    const dessus = valeurs.find((v) => v > deux), dessous = valeurs.filter((v) => v < deux).pop();
+    const dessus = valeurs.find((v) => v > deux && scores.filter((x) => x >= v).length >= rare), dessous = valeurs.filter((v) => v < deux).pop();
     if (dessus !== undefined) trois = dessus;
     else if (dessous !== undefined && dessous >= 1) { trois = deux; deux = dessous; }
     else { trois = deux; deux = Math.max(1, deux - 1); } // tous les essais ont le même score : la 3e étoile demande ce score parfait
   }
   return { deux, trois };
+}
+function seuilsDe(l, recette) {
+  const e = (recette || RECETTE_DEFAUT).etoiles;
+  // Un seuil atteint par moins de « rare » essais descend au meilleur score que « rare » essais atteignent.
+  const atteint = (scores, v, rare) => (scores.filter((x) => x >= v).length >= rare ? v : Math.max(1, ...scores.filter((x) => scores.filter((y) => y >= x).length >= rare)));
+  const parts = (scores, rare = 1) => ordonner(atteint(scores, seuil(scores, e.deux), rare), atteint(scores, seuil(scores, e.trois), rare), scores, rare);
+  // Seuils sur tous les essais, réussis ou non.
+  const tous = parts(l.map((r) => r.score));
+  // Mais une étoile ne compte que si l'objectif est réussi : quand les gros scores viennent des essais ratés
+  // (à l'Inter (8), « pioche peu » ou « sors le premier » : celui qui attaque beaucoup rate souvent l'objectif),
+  // le seuil est abaissé au score qu'atteignent les mêmes parts (50 %, 15 %) des essais réussis. Jamais relevé.
+  // Et chaque seuil doit être atteint par au moins 5 % des essais réussis.
+  const ok = l.filter((r) => r.reussi).map((r) => r.score);
+  if (!ok.length) return tous;
+  const reussis = parts(ok, Math.max(1, Math.ceil(ok.length * 0.05)));
+  // Plancher (version 3) : chaque étoile doit rester à la portée d'un bon joueur, pas d'un coup de chance. Parmi
+  // les essais réussis, au moins PLANCHER.deux % ont la 2e étoile et PLANCHER.trois % la 3e : un perfectionniste
+  // qui réussit l'étape décroche les 3 étoiles environ une fois sur quatre, jamais une fois sur cent.
+  const plafond = (pct) => { const t = ok.slice().sort((a, b) => b - a); return t[Math.max(0, Math.ceil((t.length * pct) / 100) - 1)]; };
+  let trois = Math.max(1, Math.min(tous.trois, reussis.trois, plafond(PLANCHER.trois)));
+  let deux = Math.max(1, Math.min(tous.deux, reussis.deux, plafond(PLANCHER.deux)));
+  if (deux >= trois) { // la 2e étoile reste sous la 3e quand un score plus bas existe
+    const dessous = ok.filter((x) => x < trois).sort((a, b) => b - a)[0];
+    deux = dessous !== undefined ? Math.max(1, dessous) : Math.max(1, trois - 1);
+    if (deux > trois) deux = trois;
+  }
+  return { deux, trois };
+}
+// Part des essais réussis qui doit atteindre chaque étoile (voir seuilsDe).
+const PLANCHER = { deux: 50, trois: 25 };
+// Les essais qui fixent les seuils : deux séries indépendantes (robots différents), pour qu'une série chanceuse ne
+// place pas la 3e étoile hors de portée.
+async function essaisEtoiles(etape, recette) {
+  const r = recette || RECETTE_DEFAUT, g = (etape.graine ^ 0x27d4eb2d) >>> 0;
+  return (await essais(etape, r.simulations, g)).concat(await essais(etape, r.simulations, (g ^ 0x5bd1e995) >>> 0));
+}
+// Seuils recalculés d'une étape déjà fabriquée : jamais plus hauts qu'avant (les joueurs ne perdent rien).
+async function recalculerSeuils(etape, recette) {
+  const r = recette || RECETTE_DEFAUT;
+  const l = await essaisEtoiles({ ...etape, testeur: r.testeur }, r);
+  const n = seuilsDe(l, r), a = etape.seuils || {};
+  const deux = Math.min(n.deux, a.deux || Infinity), trois = Math.min(n.trois, a.trois || Infinity);
+  return trois > deux || trois <= 1 ? { deux, trois } : { deux: Math.max(1, trois - 1), trois };
 }
 
 // Une étape candidate pour la place « numero » : table, robots, objectif, pièges, donne.
@@ -171,7 +218,39 @@ function candidat(fleuve, numero, recette, rng, familles) {
   const pieges = [];
   const dispo = Object.keys(PIEGES).filter((k) => PIEGES[k].jeux.includes(jeu) && bief >= des('piege_' + k, PIEGES[k].des));
   if (dispo.length && rng() * 100 < (escale ? recette.piege.escale : recette.piege.autre)) pieges.push(choisir(rng, dispo));
-  return { fleuve, numero, bief, jeu, joueurs, objectif: o, famille: OBJECTIFS[type].famille, pieges, graine: Math.floor(rng() * 4294967296) >>> 0, escale };
+  const e = { fleuve, numero, bief, jeu, joueurs, objectif: o, famille: OBJECTIFS[type].famille, pieges, escale };
+  return { ...e, graine: graineJouable(e, rng) };
+}
+// Une donne où la finale peut se gagner (Kopo : fleuve-donne.js) : sans elle, gagner la partie, et la 3e étoile qui
+// en dépend, ne viendraient que d'une erreur des robots. Environ 4 donnes sur 10 conviennent : 200 tirages suffisent.
+function graineJouable(e, rng) {
+  let g = 0;
+  for (let k = 0; k < 200; k++) { g = Math.floor(rng() * 4294967296) >>> 0; if (finaleOk({ ...e, graine: g })) return g; }
+  return g;
+}
+
+// Étape déjà fabriquée dont la finale est perdue d'avance : nouvelle donne gagnable, robots recalibrés sur la même
+// réussite visée, seuils d'étoiles refaits. Le reste (objectif, table, pièges) ne change pas. null : rien à faire.
+async function reparerFinale(etape, recette) {
+  const r = recette || RECETTE_DEFAUT;
+  if (finaleOk(etape)) return null;
+  const rng = hasard((etape.graine ^ 0x9e3779b9) >>> 0);
+  const cible = etape.vise || tauxVise(etape.note || noteVisee(etape.numero, r), r);
+  let meilleure = null;
+  for (let k = 0; k < Math.max(1, r.essais); k++) {
+    const e = { ...etape, graine: graineJouable(etape, rng), testeur: r.testeur };
+    if (!finaleOk(e)) continue;
+    const cal = await calibrer(e, cible, r, e.graine);
+    if (cal.infaisable) continue;
+    const ecart = Math.abs(cal.taux - cible);
+    if (!meilleure || ecart < meilleure.ecart) meilleure = { e, cal, ecart };
+    if (ecart <= r.tolerance) break;
+  }
+  if (!meilleure) return null;
+  const { testeur, ...e } = { ...meilleure.e, d: meilleure.cal.d };
+  const l = await essaisEtoiles({ ...e, testeur: r.testeur }, r);
+  const taux = Math.round(tauxDe(l));
+  return { ...e, ...niveauDe(e.d), taux, seuils: seuilsDe(l, r), seuilsV: SEUILS_VERSION, horsCible: Math.abs(taux - cible) > r.tolerance };
 }
 
 // Cherche la force des robots qui donne la réussite visée. Renvoie { d, taux } ou null si l'objectif est
@@ -212,9 +291,9 @@ async function fabriquerEtape(fleuve, numero, { recette = RECETTE_DEFAUT, graine
     meilleure = { e: { ...e, testeur: recette.testeur }, cal: { d: 1, taux: 0 }, ecart: 100 };
   }
   const etape = { ...meilleure.e, d: meilleure.cal.d };
-  const l = await essais(etape, recette.simulations, (etape.graine ^ 0x27d4eb2d) >>> 0);
+  const l = await essaisEtoiles(etape, recette);
   const taux = Math.round(tauxDe(l));
-  return { ...etape, ...niveauDe(etape.d), note, vise: Math.round(cible), taux, seuils: seuilsDe(l, recette), horsCible: Math.abs(taux - cible) > recette.tolerance };
+  return { ...etape, ...niveauDe(etape.d), note, vise: Math.round(cible), taux, seuils: seuilsDe(l, recette), seuilsV: SEUILS_VERSION, horsCible: Math.abs(taux - cible) > recette.tolerance };
 }
 
 // Recette enregistrée avant l'ajout d'un champ : le champ manquant prend sa valeur de départ.
@@ -247,4 +326,4 @@ function verifierRecette(v) {
   return out;
 }
 
-module.exports = { completerRecette, verifierRecette, FLEUVES, ETAPES_PAR_BIEF, ETAPES_PAR_VILLE, PIEGES, RECETTE_DEFAUT, TYPES, niveauDe, noteVisee, tauxVise, placerRobots, essai, essais, seuilsDe, candidat, calibrer, fabriquerEtape, sallePour, DELAI, DELAI_PIEGE };
+module.exports = { completerRecette, verifierRecette, FLEUVES, ETAPES_PAR_BIEF, ETAPES_PAR_VILLE, PIEGES, RECETTE_DEFAUT, TYPES, niveauDe, noteVisee, tauxVise, placerRobots, essai, essais, seuilsDe, essaisEtoiles, PLANCHER, recalculerSeuils, SEUILS_VERSION, candidat, calibrer, fabriquerEtape, reparerFinale, graineJouable, sallePour, DELAI, DELAI_PIEGE };

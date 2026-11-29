@@ -2,11 +2,13 @@
 // Chaque étape : une petite partie contre des robots avec un objectif, 1 à 3 étoiles. 5 pagaies par jour :
 // une se perd à chaque échec. Une escale (une vraie ville) toutes les 10 étapes. Le serveur décide de tout ;
 // mêmes écrans que sur le site (src/source.html, « Le Fleuve »).
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../commun/apparences.dart';
+import '../commun/jauge.dart';
 import '../commun/retention.dart';
 import '../commun/stock.dart';
 import '../commun/theme.dart';
@@ -14,6 +16,7 @@ import '../ecrans/accueil.dart' show dureeLisible;
 import '../etat.dart';
 import '../reseau/api.dart';
 import 'communes.dart';
+import 'progres.dart' show fenetreManquePieces;
 import 'social.dart' show messageErreur;
 
 const _fleuves = {
@@ -133,15 +136,198 @@ void _partager(String cle) {
 }
 
 /// L'objectif de l'étape, rappelé pendant la partie.
-class PastilleFleuve extends StatelessWidget {
-  final String texte;
-  const PastilleFleuve(this.texte, {super.key});
+/// La jauge des étoiles en direct pendant une étape (fleuve.md, « Les étoiles en direct »), comme sur le site :
+/// l'objectif et son avancée, la 1re étoile dans un anneau, la barre du score avec les crans ★★ et ★★★, le score.
+/// Téléphone droit : en haut de la table ; couché : dans l'en-tête ([compacte]). La bulle et le « +4 » sont
+/// dessinés à part par [EffetsJaugeFleuve], par-dessus la table, accrochés sous la jauge ([lienJaugeFleuve]).
+final lienJaugeFleuve = LayerLink();
+const _fleuveBleu = Color(0xFF7FC4E8);
+
+double _ease(double x) => 1 - math.pow(1 - x.clamp(0.0, 1.0), 3).toDouble();
+double _pop(double age) => age < 0 ? 1 : age < .28 ? 1 + .7 * _ease(age / .28) : age < .7 ? 1.7 - .7 * _ease((age - .28) / .42) : 1;
+
+/// Rejoue l'animation à chaque nouvel effet (même horloge pour la jauge et ses effets).
+mixin _HorlogeEffet<T extends StatefulWidget> on State<T>, SingleTickerProviderStateMixin<T> {
+  late final AnimationController horloge = AnimationController(vsync: this, duration: const Duration(milliseconds: 2300), value: 1);
+  int? _vu;
+  void suivre(EffetJauge? e) {
+    if (e == null || e.id == _vu) return;
+    _vu = e.id;
+    if (app.sansAnim) { horloge.value = 1; } else { horloge.forward(from: 0); }
+  }
+  double get t => horloge.value * 2.3; // secondes depuis l'effet
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: BoxDecoration(color: const Color(0xEB10233A), borderRadius: BorderRadius.circular(99), border: Border.all(color: const Color(0xFF7FC4E8))),
-        child: Text('🛶 $texte', maxLines: 1, overflow: TextOverflow.ellipsis, style: K.texte(12.5)),
+  void dispose() { horloge.dispose(); super.dispose(); }
+}
+
+class JaugeFleuve extends StatefulWidget {
+  final Map d;
+  final EffetJauge? effet;
+  final bool compacte;
+  const JaugeFleuve(this.d, {super.key, this.effet, this.compacte = false});
+  @override
+  State<JaugeFleuve> createState() => _JaugeFleuveEtat();
+}
+
+class _JaugeFleuveEtat extends State<JaugeFleuve> with SingleTickerProviderStateMixin, _HorlogeEffet {
+  @override
+  void initState() { super.initState(); suivre(widget.effet); }
+  @override
+  void didUpdateWidget(JaugeFleuve old) { super.didUpdateWidget(old); suivre(widget.effet); }
+
+  Widget _etoile(String txt, bool allumee, double taille, double echelle) => Transform.scale(
+        scale: echelle,
+        child: Text(txt, style: TextStyle(fontSize: taille, height: 1, letterSpacing: -1, color: allumee ? _or : Colors.white.withValues(alpha: .22), shadows: allumee ? const [Shadow(color: Color(0x99FFD86B), blurRadius: 8)] : null)),
       );
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(animation: horloge, builder: (context, _) {
+        final d = widget.d, e = widget.effet, c = widget.compacte;
+        final etat = '${d['etat']}', ok = etat == 'ok', rate = etat == 'rate';
+        final sl = (d['seuils'] as Map?) ?? const {};
+        final deux = _n(sl['deux']), trois = _n(sl['trois']), score = _n(d['score']);
+        final k = e == null ? 1.0 : _ease(t / .6); // la barre et l'anneau glissent en 0,6 s
+        final scoreVu = e == null ? score.toDouble() : e.score0 + (score - e.score0) * k;
+        final valCible = rate ? 0.0 : ok ? 1.0 : (d['val'] is num ? (d['val'] as num).toDouble() : 0.0);
+        final valVu = e == null ? valCible : e.val0 + (valCible - e.val0) * k;
+        final max = math.max(trois * 1.12, math.max(score.toDouble(), 1.0));
+        final bord = switch (etat) { 'ok' => K.good, 'danger' => K.warn, 'rate' => K.bad, _ => _fleuveBleu };
+        double pop(int i) => e != null && e.etoiles.contains(i) ? _pop(t - .35) : 1.0;
+        bool rayons(int i) => e != null && e.etoiles.contains(i) && t > .35 && t < 1.25 && !app.sansAnim;
+        final r1 = c ? 19.0 : 24.0, rc = c ? 18.0 : 24.0, epais = c ? 6.0 : 8.0;
+        final secoue = e != null && e.secoue && t < .45 ? math.sin(t * 40) * 6 * (1 - t / .45) : 0.0;
+        return Transform.translate(
+          offset: Offset(secoue, 0),
+          child: Container(
+            padding: EdgeInsets.fromLTRB(c ? 9 : 10, c ? 3 : 6, c ? 9 : 10, c ? 4 : 7),
+            decoration: BoxDecoration(color: const Color(0xF010233A), borderRadius: BorderRadius.circular(c ? 11 : 14), border: Border.all(color: bord), boxShadow: c ? null : const [BoxShadow(color: Color(0x59000000), blurRadius: 18, offset: Offset(0, 6))]),
+            child: Semantics(
+              liveRegion: true,
+              label: '${d['texte']} : ${d['prog']}. Score $score.',
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  Expanded(child: Text('🛶 ${d['texte'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: K.texte(c ? 11 : 12.5))),
+                  const SizedBox(width: 8),
+                  if ('${d['prog'] ?? ''}'.isNotEmpty)
+                    Container(
+                      padding: EdgeInsets.symmetric(horizontal: c ? 6 : 8, vertical: c ? 0 : 1),
+                      decoration: BoxDecoration(color: bord.withValues(alpha: .2), borderRadius: BorderRadius.circular(99)),
+                      child: Text('${d['prog']}', style: K.texte(c ? 10.5 : 12, couleur: Color.lerp(bord, Colors.white, .25)!, poids: FontWeight.w700)),
+                    ),
+                ]),
+                SizedBox(height: c ? 2 : 6),
+                Row(children: [
+                  SizedBox(width: r1, height: r1, child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+                    CustomPaint(size: Size(r1, r1), painter: _Anneau(valVu, ok ? _or : etat == 'danger' ? K.warn : _fleuveBleu)),
+                    if (rayons(1)) CustomPaint(size: Size(r1, r1), painter: _Rayons((t - .35) / .9)),
+                    _etoile('★', ok, c ? 13 : 17, pop(1)),
+                    if (rate) Text('✕', style: K.texte(c ? 16 : 20, couleur: K.bad, poids: FontWeight.w800)),
+                  ])),
+                  const SizedBox(width: 8),
+                  Expanded(child: LayoutBuilder(builder: (context, place) {
+                    final w = place.maxWidth - 12;
+                    return SizedBox(height: rc + (c ? 0 : 10), child: Stack(clipBehavior: Clip.none, children: [
+                      Positioned(left: 0, right: 12, top: rc / 2 - epais / 2, height: epais, child: Container(decoration: BoxDecoration(color: Colors.white.withValues(alpha: .1), borderRadius: BorderRadius.circular(99)))),
+                      Positioned(left: 0, width: w * (scoreVu / max).clamp(0.0, 1.0), top: rc / 2 - epais / 2, height: epais,
+                          child: Container(decoration: BoxDecoration(borderRadius: BorderRadius.circular(99), gradient: rate ? null : const LinearGradient(colors: [_fleuveBleu, _or]), color: rate ? Colors.white.withValues(alpha: .22) : null))),
+                      if (deux > 0 && trois > 0)
+                        for (final (i, seuil) in [(2, deux), (3, trois)])
+                          Positioned(left: w * seuil / max - rc / 2, top: 0, width: rc, child: Column(children: [
+                            Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+                              Container(
+                                width: rc, height: rc, alignment: Alignment.center,
+                                decoration: BoxDecoration(shape: BoxShape.circle, color: score >= seuil && !rate ? const Color(0xFF2B2A1C) : K.table, border: Border.all(color: score >= seuil && !rate ? _or : Colors.white.withValues(alpha: .25), width: 1.5)),
+                                child: _etoile(i == 2 ? '★★' : '★★★', score >= seuil && !rate, i == 2 ? (c ? 7.5 : 9.5) : (c ? 6 : 7.5), pop(i)),
+                              ),
+                              if (rayons(i)) CustomPaint(size: Size(rc, rc), painter: _Rayons((t - .35) / .9)),
+                            ]),
+                            if (!c) Text('$seuil', style: K.texte(9.5, couleur: K.muted, poids: FontWeight.w600)),
+                          ])),
+                    ]));
+                  })),
+                  const SizedBox(width: 6),
+                  Text.rich(TextSpan(children: [TextSpan(text: '$score', style: K.texte(c ? 12 : 14, poids: FontWeight.w700)), TextSpan(text: ' pts', style: K.texte(10, couleur: K.muted, poids: FontWeight.w600))])),
+                ]),
+              ]),
+            ),
+          ),
+        );
+      });
+}
+
+/// La bulle (« ★★ 2e étoile ! ») et le « +4 qualifié 1er » sous la jauge, par-dessus la table.
+class EffetsJaugeFleuve extends StatefulWidget {
+  final EffetJauge? effet;
+  const EffetsJaugeFleuve(this.effet, {super.key});
+  @override
+  State<EffetsJaugeFleuve> createState() => _EffetsJaugeFleuveEtat();
+}
+
+class _EffetsJaugeFleuveEtat extends State<EffetsJaugeFleuve> with SingleTickerProviderStateMixin, _HorlogeEffet {
+  @override
+  void initState() { super.initState(); suivre(widget.effet); }
+  @override
+  void didUpdateWidget(EffetsJaugeFleuve old) { super.didUpdateWidget(old); suivre(widget.effet); }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(animation: horloge, builder: (context, _) {
+        final e = widget.effet;
+        if (e == null || horloge.value >= 1) return const SizedBox(width: 300);
+        final fond = switch (e.ton) { 'bien' => K.good, 'alerte' => K.warn, 'echec' => K.bad, _ => _or };
+        final ob = t < .2 ? t / .2 : t > 1.9 ? ((2.2 - t) / .3).clamp(0.0, 1.0) : 1.0;
+        final op = t < .15 ? t / .15 : t > 1.0 ? ((1.4 - t) / .4).clamp(0.0, 1.0) : 1.0;
+        return SizedBox(width: 300, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (e.bulle != null && t < 2.2)
+            Opacity(opacity: ob, child: Center(child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(99), boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 16, offset: Offset(0, 6))]),
+              child: Text(e.bulle!, style: K.texte(13, couleur: const Color(0xFF1A0E02), poids: FontWeight.w700)),
+            )))
+          else
+            const SizedBox(height: 28),
+          if (e.plus != null && t < 1.4)
+            Transform.translate(offset: Offset(0, 6 - 20 * _ease(t / 1.4)), child: Opacity(opacity: op, child: Align(alignment: Alignment.centerRight, child: Container(
+              margin: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 1),
+              decoration: BoxDecoration(color: K.encre, borderRadius: BorderRadius.circular(99), border: Border.all(color: _or.withValues(alpha: .6))),
+              child: Text.rich(TextSpan(children: [
+                TextSpan(text: '+${e.plus}', style: K.texte(15, couleur: _or, poids: FontWeight.w800)),
+                if (e.plusLabel.isNotEmpty) TextSpan(text: '  ${e.plusLabel}', style: K.texte(11, poids: FontWeight.w600)),
+              ])),
+            )))),
+        ]));
+      });
+}
+
+class _Anneau extends CustomPainter {
+  final double v;
+  final Color c;
+  _Anneau(this.v, this.c);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final r = Rect.fromLTWH(1.5, 1.5, s.width - 3, s.height - 3);
+    canvas.drawArc(r, 0, math.pi * 2, false, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = Colors.white.withValues(alpha: .14));
+    if (v > 0) canvas.drawArc(r, -math.pi / 2, math.pi * 2 * v.clamp(0.0, 1.0), false, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..strokeCap = StrokeCap.round..color = c);
+  }
+  @override
+  bool shouldRepaint(covariant _Anneau o) => o.v != v || o.c != c;
+}
+
+/// Les rayons d'une étoile qui s'allume (k : 0 → 1).
+class _Rayons extends CustomPainter {
+  final double k;
+  _Rayons(this.k);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final p = Paint()..color = _or.withValues(alpha: (1 - k).clamp(0.0, 1.0))..strokeWidth = 3..strokeCap = StrokeCap.round;
+    final c = s.center(Offset.zero), d = 10 + 22 * _ease(k);
+    for (var i = 0; i < 10; i++) {
+      final a = i * math.pi / 5, u = Offset(math.sin(a), -math.cos(a));
+      canvas.drawLine(c + u * d, c + u * (d + 6), p);
+    }
+  }
+  @override
+  bool shouldRepaint(covariant _Rayons o) => o.k != k;
 }
 
 Widget _pagaies(Map p, {Key? key, bool perte = false}) {
@@ -181,10 +367,33 @@ class _Pagaie extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
+// Ce qui se voit sur la carte, sans les comptes à rebours : on ne la redessine que si ça a changé.
+Object? _sansChronos(Object? v) => v is Map
+    ? {for (final x in v.entries) if (x.key != 'retourMs' && x.key != 'finMs') x.key.toString(): _sansChronos(x.value)}
+    : v is List ? [for (final x in v) _sansChronos(x)] : v;
+String _empreinte(Object? e) => jsonEncode(_sansChronos(e));
+
 Future<void> ouvrirFleuve([String? cle]) async {
+  // Déjà lu pour la carte de l'accueil : la carte s'ouvre tout de suite, puis se met à jour en silence.
+  final deja = app.etatFleuve ?? (app.enLigne ? app.etatFleuveGarde() : null);
+  if (app.etatFleuve == null && deja != null) app.etatFleuve = deja; // gardé du lancement d'avant
+  if (deja != null && deja['ouvert'] == true && deja['google'] == true && app.enLigne && fleuvesOuverts().isNotEmpty) {
+    _afficherCarte(cle != null && fleuvesOuverts().contains(cle) ? cle : fleuveDuJeu(app.jeu == 'inter8' ? 'inter8' : 'kopo'));
+    app.lireEtatFleuve().then((nouveau) {
+      final avant = app.etatFleuve;
+      if (nouveau['ouvert'] != true || nouveau['google'] != true) return;
+      // Un fleuve éteint entre-temps : on garde l'ancien état tant que sa carte est ouverte.
+      final f = (nouveau['fleuves'] as Map?) ?? const {};
+      if (!fleuvesOuverts().every(f.containsKey)) return;
+      final change = _empreinte(nouveau) != _empreinte(avant);
+      app.etatFleuve = nouveau;
+      if (change) { app.reglerMissionsFleuve(); app.maj(); }
+    }, onError: (_) {});
+    return;
+  }
   try {
     if (!await app.compteEnLigneOuCreer()) { app.lirePseudo(); return; }
-    app.etatFleuve = (await Api.get('/fleuve') as Map).cast<String, dynamic>();
+    app.etatFleuve = await app.lireEtatFleuve();
   } catch (x) { app.toast(messageErreur(x), Niv.echec); return; }
   final e = app.etatFleuve!;
   if (e['ouvert'] != true) { app.toast('Le Fleuve arrive bientôt.', Niv.alerte); return; }
@@ -210,55 +419,158 @@ class _CarteFleuve extends StatefulWidget {
 class _CarteFleuveState extends State<_CarteFleuve> {
   late String cle = widget.cle;
   final kPagaies = GlobalKey(), kOnglets = GlobalKey();
+  void _fermer() { app.fermerFenetre(); app.maj(); }
   @override
   Widget build(BuildContext context) {
     final E = app.etatFleuve!, f = (E['fleuves'] as Map)[cle] as Map, F = _fleuves[cle]!;
     _retenir(cle);
     final p = E['pagaies'] as Map;
+    if (_n(f['courante']) > 0) _prechargerEtape(cle, _n(f['courante'])); // l'étape qu'on va toucher : sa fenêtre s'ouvrira sans attente
     final etapes = ((f['etapes'] as List?) ?? []).cast<Map>();
-    final enfants = <Widget>[
-      Row(children: [Expanded(child: Text(_leMaj(F.nom), style: K.titre(36))), _pagaies(p, key: kPagaies)]),
+    final publie = _n(f['publiees']) > 0;
+    final haut = <Widget>[
+      Row(children: [
+        Expanded(child: Text(_leMaj(F.nom), style: K.titre(publie ? 30 : 36))),
+        _pagaies(p, key: kPagaies),
+        // Un seul défilement : la fenêtre tient dans l'écran ; la croix remplace « Fermer » en bas.
+        if (publie) ...[const SizedBox(width: 8), _Croix(_fermer)],
+      ]),
       const Ecart(8),
-      KeyedSubtree(key: kOnglets, child: Onglets([for (final k in fleuvesOuverts()) (k, '${_fleuves[k]!.nom} · ${_fleuves[k]!.jeuNom}')], cle, (k) => setState(() => cle = k))),
+      // Le nom seul sur l'onglet (une seule ligne) ; le jeu du fleuve est écrit juste dessous.
+      KeyedSubtree(key: kOnglets, child: _OngletsFleuves(cle, (k) => setState(() => cle = k))),
       const Ecart(8),
       Row(children: [
-        Text('Étoiles ', style: K.texte(13, couleur: K.muted)),
         Text('★ ${f['etoiles']}', style: K.texte(13, couleur: K.brass, poids: FontWeight.w700)),
-        const Spacer(),
-        Flexible(child: Muet(_n(p['restantes']) < _n(p['max']) ? 'Nouvelles pagaies dans ${dureeLisible(_n(p['retourMs']))}' : 'Une pagaie se perd à chaque échec', taille: 13, align: TextAlign.right)),
+        Text(' · ', style: K.texte(13, couleur: K.muted)),
+        Text(F.jeuNom, style: K.texte(13, couleur: K.ink.withValues(alpha: .75))),
+        const SizedBox(width: 8),
+        Expanded(child: Muet(_n(p['restantes']) < _n(p['max']) ? 'Nouvelles pagaies dans ${dureeLisible(_n(p['retourMs']))}' : 'Une pagaie se perd à chaque échec', taille: 13, align: TextAlign.right)),
       ]),
       const Ecart(8),
     ];
-    if (_n(f['publiees']) == 0) {
-      enfants.add(Text('${_leMaj(F.nom)} ouvre bientôt. Reviens dans quelques jours !', style: K.texte(15)));
-    } else {
-      final biefMax = math.max(1, (etapes.length / _parBief).ceil());
-      final bief = math.min(biefMax, _biefVu[cle] ?? _n(f['bief']));
-      _biefVu[cle] = bief;
-      final debut = (bief - 1) * _parBief + 1;
-      final ici = etapes.where((e) => _n(e['n']) >= debut && _n(e['n']) < debut + _parBief).toList();
-      final villes = ici.where((e) => e['escale'] == true).map((e) => e['ville'].toString()).toList();
-      final course = ((f['course'] as Map?)?['lignes'] as List?)?.cast<Map>() ?? const <Map>[];
-      final m = _marques(f['marques'] as Map?);
-      enfants.addAll([
-        Row(children: [
-          Expanded(child: Btn(course.length > 1 ? '🏁 Course : ${course.first['moi'] == true ? 'tu mènes' : '${course.first['pseudo']} mène'}' : '🏁 Course de la semaine', onTap: () => _course(cle))),
-          const SizedBox(width: 8),
-          Expanded(child: Btn('Partager', onTap: () => _partager(cle))),
-        ]),
-        const Ecart(8),
-        if (m != null) ...[m, const Ecart(8)],
-        Row(children: [
-          TextButton(onPressed: bief <= 1 ? null : () => setState(() => _biefVu[cle] = bief - 1), child: Text('‹ Avant', style: K.texte(13, couleur: bief <= 1 ? K.muted : K.brass))),
-          Expanded(child: Text('Bief $bief${villes.isEmpty ? '' : ' · ${villes.first}${villes.length > 1 ? ' → ${villes.last}' : ''}'}', textAlign: TextAlign.center, style: K.texte(13, couleur: K.muted))),
-          TextButton(onPressed: bief >= biefMax ? null : () => setState(() => _biefVu[cle] = bief + 1), child: Text('Après ›', style: K.texte(13, couleur: bief >= biefMax ? K.muted : K.brass))),
-        ]),
-        _Carte(key: ValueKey('$cle:$bief'), cle: cle, f: f, etapes: ici, kPagaies: kPagaies, kOnglets: kOnglets),
+    if (!publie) {
+      return Fenetre(largeur: 460, enfants: [
+        ...haut,
+        Text('${_leMaj(F.nom)} ouvre bientôt. Reviens dans quelques jours !', style: K.texte(15)),
+        const Ecart(10), Btn('Fermer', large: true, onTap: _fermer),
       ]);
     }
-    enfants.addAll([const Ecart(10), Btn('Fermer', large: true, onTap: () { app.fermerFenetre(); app.maj(); })]);
-    return Fenetre(largeur: 460, enfants: enfants);
+    final biefMax = math.max(1, (etapes.length / _parBief).ceil());
+    final bief = math.min(biefMax, _biefVu[cle] ?? _n(f['bief']));
+    _biefVu[cle] = bief;
+    final debut = (bief - 1) * _parBief + 1;
+    final ici = etapes.where((e) => _n(e['n']) >= debut && _n(e['n']) < debut + _parBief).toList();
+    final villes = ici.where((e) => e['escale'] == true).map((e) => e['ville'].toString()).toList();
+    final course = ((f['course'] as Map?)?['lignes'] as List?)?.cast<Map>() ?? const <Map>[];
+    final m = _marques(f['marques'] as Map?);
+    final biefCourant = _n(f['courante']) > 0 ? (_n(f['courante']) / _parBief).ceil() : null;
+    Text uneLigne(String t) => Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: K.texte(14, couleur: K.ink, poids: FontWeight.w600));
+    const marge = EdgeInsets.symmetric(horizontal: 10, vertical: 8);
+    haut.addAll([
+      Row(children: [
+        Expanded(child: Btn(null, marge: marge, enfant: uneLigne(course.length > 1 ? '🏁 Course : ${course.first['moi'] == true ? 'tu mènes' : '${course.first['pseudo']} mène'}' : '🏁 Course de la semaine'), onTap: () => _course(cle))),
+        const SizedBox(width: 8),
+        Btn(null, marge: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), enfant: uneLigne('Partager'), onTap: () => _partager(cle)), // juste sa place, la course prend le reste
+      ]),
+      const Ecart(4),
+      if (m != null) ...[m, const Ecart(4)],
+      Row(children: [
+        TextButton(onPressed: bief <= 1 ? null : () => setState(() => _biefVu[cle] = bief - 1), style: TextButton.styleFrom(visualDensity: VisualDensity.compact), child: Text('‹ Avant', style: K.texte(13, couleur: bief <= 1 ? K.muted : K.brass))),
+        Expanded(child: Text('Bief $bief${villes.isEmpty ? '' : ' · ${villes.first}${villes.length > 1 ? ' → ${villes.last}' : ''}'}', textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: K.texte(13, couleur: K.muted))),
+        TextButton(onPressed: bief >= biefMax ? null : () => setState(() => _biefVu[cle] = bief + 1), style: TextButton.styleFrom(visualDensity: VisualDensity.compact), child: Text('Après ›', style: K.texte(13, couleur: bief >= biefMax ? K.muted : K.brass))),
+      ]),
+    ]);
+    final carte = _Carte(
+      key: ValueKey('$cle:$bief'), cle: cle, f: f, etapes: ici, kPagaies: kPagaies, kOnglets: kOnglets,
+      // Mon étape est sur un autre bief : le bouton « Mon étape » y ramène.
+      autreBief: biefCourant != null && biefCourant != bief ? () => setState(() => _biefVu[cle] = biefCourant) : null,
+    );
+    // La fenêtre prend la hauteur de l'écran et ne défile plus : seule la carte défile.
+    // Téléphone couché : les infos à gauche, la carte à droite sur toute la hauteur.
+    final taille = MediaQuery.of(context).size;
+    final couche = taille.width > taille.height && taille.height < 600;
+    final colonne = Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: haut);
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.all(couche ? 8 : 14),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: couche ? 880 : 460),
+          child: SizedBox(
+            height: couche ? taille.height - 16 : math.min(taille.height * .9, 880.0),
+            child: DecoratedBox(
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 50, offset: Offset(0, 20))]),
+              child: Material(
+                color: K.table2,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: K.line)),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: couche
+                      ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          SizedBox(width: math.min(380.0, (taille.width - 16) * .46), child: SingleChildScrollView(child: colonne)),
+                          const SizedBox(width: 12),
+                          Expanded(child: carte),
+                        ])
+                      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [colonne, Expanded(child: carte)]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
+}
+
+/// La croix de la carte du Fleuve (comme sur le site).
+class _Croix extends StatelessWidget {
+  final VoidCallback onTap;
+  const _Croix(this.onTap);
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true, label: 'Fermer',
+        child: Material(
+          color: const Color(0x12FFFFFF),
+          shape: const CircleBorder(side: BorderSide(color: K.line)),
+          child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: const SizedBox(width: 36, height: 36, child: Icon(Icons.close, size: 20, color: K.muted))),
+        ),
+      );
+}
+
+/// Les fleuves sur une seule ligne, leur nom seul ; trop nombreux pour la largeur : la ligne glisse.
+class _OngletsFleuves extends StatelessWidget {
+  final String actif;
+  final ValueChanged<String> onChange;
+  const _OngletsFleuves(this.actif, this.onChange);
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(color: const Color(0x40000000), borderRadius: BorderRadius.circular(12)),
+        child: LayoutBuilder(builder: (context, c) {
+          // Comme sur le site (flex: 1 0 auto) : chaque onglet a la largeur de son nom, et la place qui reste est partagée.
+          final style = K.texte(14, poids: FontWeight.w600), liste = fleuvesOuverts();
+          final larg = [for (final k in liste) (TextPainter(text: TextSpan(text: _fleuves[k]!.nom, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout()).width + 21];
+          final reste = math.max(0.0, c.maxWidth - larg.fold(0.0, (a, b) => a + b)) / math.max(1, liste.length);
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (var i = 0; i < liste.length; i++)
+                Semantics(
+                  button: true, selected: liste[i] == actif, label: '${_fleuves[liste[i]]!.nom}, ${_fleuves[liste[i]]!.jeuNom}',
+                  child: GestureDetector(
+                    onTap: () => onChange(liste[i]),
+                    child: Container(
+                      width: larg[i] + reste,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(color: liste[i] == actif ? K.brass : Colors.transparent, borderRadius: BorderRadius.circular(9)),
+                      alignment: Alignment.center,
+                      child: ExcludeSemantics(child: Text(_fleuves[liste[i]]!.nom, maxLines: 1, softWrap: false, style: style.copyWith(color: liste[i] == actif ? K.encre : K.muted))),
+                    ),
+                  ),
+                ),
+            ]),
+          );
+        }),
+      );
 }
 
 /// La carte : le fleuve serpente de bas en haut (on le remonte depuis la mer), une étape tous les 74 px.
@@ -267,7 +579,9 @@ class _Carte extends StatefulWidget {
   final Map f;
   final List<Map> etapes;
   final GlobalKey kPagaies, kOnglets;
-  const _Carte({super.key, required this.cle, required this.f, required this.etapes, required this.kPagaies, required this.kOnglets});
+  /// Mon étape est sur un autre bief : « Mon étape » y ramène.
+  final VoidCallback? autreBief;
+  const _Carte({super.key, required this.cle, required this.f, required this.etapes, required this.kPagaies, required this.kOnglets, this.autreBief});
   @override
   State<_Carte> createState() => _CarteState();
 }
@@ -279,9 +593,19 @@ class _CarteState extends State<_Carte> with TickerProviderStateMixin {
   final kCourante = GlobalKey(), kEscale = GlobalKey();
   int? glisseDe, brume, cadenasAvant;
   late final AnimationController glisse, leve;
+  /// Mon étape est hors de vue (on a fait défiler) : le bouton « Mon étape » apparaît.
+  final horsVue = ValueNotifier(false);
+  double? yCourante;
+  void _voir() {
+    final y = yCourante;
+    if (y == null || !defile.hasClients) return;
+    final o = defile.offset, v = defile.position.viewportDimension;
+    horsVue.value = y < o - 20 || y > o + v + 20;
+  }
   @override
   void initState() {
     super.initState();
+    defile.addListener(_voir);
     glisseDe = _glisse.remove(widget.cle);
     brume = _brume.remove(widget.cle);
     glisse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
@@ -291,20 +615,22 @@ class _CarteState extends State<_Carte> with TickerProviderStateMixin {
     if (brume != null) leve.forward();
   }
   @override
-  void dispose() { glisse.dispose(); leve.dispose(); defile.dispose(); super.dispose(); }
+  void dispose() { glisse.dispose(); leve.dispose(); defile.dispose(); horsVue.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
     final f = widget.f, etapes = widget.etapes, courante = f['courante'];
-    final hautVue = math.min(MediaQuery.of(context).size.height * .55, 520.0);
     final suite = f['suiteBientot'] == true && etapes.isNotEmpty && _n(etapes.last['n']) == _n(f['publiees']);
     final haut = suite ? 110.0 : 60.0;
     return LayoutBuilder(builder: (context, c) {
+      // La carte prend toute la place qu'on lui laisse (la fenêtre tient dans l'écran).
+      final hautVue = c.maxHeight.isFinite ? c.maxHeight : math.min(MediaQuery.of(context).size.height * .55, 520.0);
       final L = math.min(380.0, c.maxWidth);
       final H = bas + haut + pas * math.max(0, etapes.length - 1);
       Offset pos(num i) => Offset(L / 2 + (L / 2 - 52) * math.sin(i * .72), H - bas - i * pas);
       final pts = [for (var i = 0; i < etapes.length; i++) pos(i)];
       final iCour = etapes.indexWhere((e) => e['n'] == courante);
+      yCourante = iCour >= 0 ? pts[iCour].dy : null;
       if (!place) {
         place = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -410,7 +736,7 @@ class _CarteState extends State<_Carte> with TickerProviderStateMixin {
       }
       if (suite) enfants.add(Positioned(top: 24, left: 0, right: 0, child: Text('La suite du fleuve arrive bientôt…', textAlign: TextAlign.center, style: K.texte(13, couleur: const Color(0xFFFFF3D0)))));
       return Container(
-        height: hautVue,
+        height: c.maxHeight.isFinite ? null : hautVue,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: K.line),
@@ -444,6 +770,31 @@ class _CarteState extends State<_Carte> with TickerProviderStateMixin {
               ]));
             },
           ),
+          // « Mon étape » : revient sur la pirogue (ou sur son bief) quand elle n'est plus à l'écran.
+          ValueListenableBuilder<bool>(
+            valueListenable: horsVue,
+            builder: (_, hors, _) {
+              final ailleurs = widget.autreBief != null;
+              if (!hors && !ailleurs) return const SizedBox.shrink();
+              return Positioned(right: 10, bottom: 10, child: Material(
+                color: const Color(0xEB10233A),
+                shape: const StadiumBorder(side: BorderSide(color: Color(0xFFF3E7C9))),
+                elevation: 3, shadowColor: const Color(0x66000000),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: ailleurs ? widget.autreBief : () {
+                    final y = yCourante; if (y == null || !defile.hasClients) return;
+                    final cible = (y - defile.position.viewportDimension / 2).clamp(0.0, defile.position.maxScrollExtent);
+                    if (app.sansAnim) { defile.jumpTo(cible); } else { defile.animateTo(cible, duration: const Duration(milliseconds: 450), curve: Curves.easeInOut); }
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    child: Text(ailleurs ? '🛶 Mon étape (${_n(widget.f['courante'])})' : '🛶 Mon étape', style: K.texte(13.5, couleur: const Color(0xFFFFF3D0), poids: FontWeight.w600)),
+                  ),
+                ),
+              ));
+            },
+          ),
         ]),
       );
     });
@@ -474,9 +825,59 @@ Widget _ligneEtoiles(int n, {double taille = 34}) => Row(mainAxisAlignment: Main
       for (var i = 0; i < 3; i++) Padding(padding: const EdgeInsets.symmetric(horizontal: 3), child: Text('★', style: TextStyle(fontSize: taille, height: 1, color: i < n ? _or : const Color(0x2EFFFFFF)))),
     ]);
 
+/// « Du premier coup » (fleuve.md), comme sur le site : avant l'étape, la part des joueurs qui l'ont réussie à
+/// leur premier essai ; à la fin d'un premier essai ([r]), ta place parmi eux. pct null : étape toute neuve.
+Widget? preuveFleuve(Map pc, {Map? r}) {
+  final pct = pc['pct'] == null ? null : _n(pc['pct']), joueurs = _n(pc['joueurs']);
+  final reussi = r != null && r['reussi'] == true;
+  String grand, texte;
+  String? petit;
+  if (r == null) {
+    if (pct == null) { grand = '🌱'; texte = joueurs > 0 ? "Étape toute neuve : encore peu de joueurs l'ont tentée." : "Étape toute neuve : personne ne l'a encore tentée."; petit = 'Sois parmi les premiers à la réussir.'; }
+    else { grand = '$pct %'; texte = "des pagayeurs l'ont réussie du premier coup."; petit = "Sur $joueurs joueurs qui l'ont tentée."; }
+  } else if (reussi) {
+    grand = '🎯';
+    if (pct == null) { texte = 'Du premier coup ! Tu es parmi les premiers à passer cette étape.'; }
+    else if (pct < 50) { texte = 'Du premier coup ! Seuls $pct % des pagayeurs y arrivent.'; petit = 'Tu fais partie des meilleurs sur cette étape.'; }
+    else { texte = 'Du premier coup ! Comme $pct % des pagayeurs.'; }
+  } else {
+    if (pct == null) return null;
+    grand = '${100 - pct} %'; texte = 'des pagayeurs ont aussi raté leur premier essai.'; petit = 'Pas de honte : retente ta chance.';
+  }
+  final teinte = reussi ? _or : _fleuveBleu;
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    decoration: BoxDecoration(color: teinte.withValues(alpha: .12), borderRadius: BorderRadius.circular(12), border: Border.all(color: teinte.withValues(alpha: .4))),
+    child: Row(children: [
+      Text(grand, style: K.titre(26, couleur: reussi ? _or : const Color(0xFF9FD8F2))),
+      const SizedBox(width: 10),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(texte, style: K.texte(13.5)),
+        if (petit != null) Text(petit, style: K.texte(11.5, couleur: K.muted)),
+      ])),
+    ]),
+  );
+}
+
+/// Détail de l'étape courante lu d'avance pendant que la carte s'affiche (servi une fois, frais d'une minute au plus).
+final _etapesLues = <String, (DateTime, Future<dynamic>)>{};
+bool _frais(DateTime quand) => DateTime.now().difference(quand).inSeconds < 60;
+void _prechargerEtape(String cle, int n) {
+  final k = '$cle/$n', d = _etapesLues[k];
+  if (d != null && _frais(d.$1)) return;
+  final lecture = Api.get('/fleuve/$k');
+  lecture.then((_) {}, onError: (_) {});
+  _etapesLues[k] = (DateTime.now(), lecture);
+}
+Future<dynamic> _lireEtape(String cle, int n) async {
+  final k = '$cle/$n', d = _etapesLues.remove(k);
+  if (d != null && _frais(d.$1)) { try { return await d.$2; } catch (_) {} }
+  return Api.get('/fleuve/$k');
+}
+
 Future<void> ouvrirEtapeFleuve(String cle, int n) async {
   Map e;
-  try { e = await Api.get('/fleuve/$cle/$n') as Map; } catch (x) { app.toast(messageErreur(x), Niv.echec); return; }
+  try { e = await _lireEtape(cle, n) as Map; } catch (x) { app.toast(messageErreur(x), Niv.echec); return; }
   final F = _fleuves[cle]!;
   final adv = _n(e['joueurs']) - 1, et = _n(e['etoiles']);
   final seuils = (e['seuils'] as Map?) ?? {};
@@ -500,6 +901,7 @@ Future<void> ouvrirEtapeFleuve(String cle, int n) async {
         const Ecart(6),
         Muet('${F.jeuNom} contre $adv robot${adv > 1 ? 's' : ''} ${_robotsNoms[e['robots']] ?? ''}${e['robots'] == 'forts' && _n(e['force']) >= 15 ? ' (très forts)' : ''}.', taille: 15, align: TextAlign.center),
         for (final x in pieges) Padding(padding: const EdgeInsets.only(top: 4), child: Text('⚠ ${x['texte']}', textAlign: TextAlign.center, style: K.texte(13, couleur: K.warn))),
+        if (e['premierCoup'] is Map) ...[const Ecart(10), ?preuveFleuve(e['premierCoup'] as Map)],
         const Ecart(10),
         Container(
           padding: const EdgeInsets.all(10),
@@ -541,11 +943,13 @@ Widget _boutonPagaie(Map p, VoidCallback apres) {
         'Acheter une pagaie · ${App.formatPieces(_n(p['prix']))} pièces',
         large: true,
         onTap: occupe ? null : () async {
+          final prix = _n(p['prix']);
+          if (app.solde < prix) { fenetreManquePieces(prix - app.solde, 'pour cette pagaie'); return; }
           maj(() => occupe = true);
           try {
             final r = await Api.post('/fleuve/pagaie') as Map;
             app.soldeServeur(r['solde']);
-            try { app.etatFleuve = (await Api.get('/fleuve') as Map).cast<String, dynamic>(); } catch (_) {}
+            try { app.etatFleuve = await app.lireEtatFleuve(neuf: true); } catch (_) {}
             app.toast('Nouvelle pagaie : −${App.formatPieces(_n(r['paye']))} pièces', Niv.succes);
             app.maj();
             apres();
@@ -565,7 +969,7 @@ Future<void> resultatFleuve(Map r) async {
   final seuils = (r['seuils'] as Map?) ?? {};
   final reste = _n((r['pagaies'] as Map?)?['restantes']);
   if (r['solde'] != null) app.soldeServeur(r['solde']);
-  try { app.etatFleuve = (await Api.get('/fleuve') as Map).cast<String, dynamic>(); } catch (_) {}
+  try { app.etatFleuve = await app.lireEtatFleuve(neuf: true); } catch (_) {}
   final f = (app.etatFleuve?['fleuves'] as Map?)?[cle] as Map?;
   final achat = (app.etatFleuve?['pagaies'] as Map?) ?? (r['pagaies'] as Map?) ?? const {};
   final depasses = ((r['depasses'] as List?) ?? const []).map((x) => '$x').toList();
@@ -601,6 +1005,7 @@ Future<void> resultatFleuve(Map r) async {
               ),
           ]),
         ),
+        if (r['premierEssai'] == true && r['premierCoup'] is Map && r['parti'] != true) ...[const Ecart(10), ?preuveFleuve(r['premierCoup'] as Map, r: r)],
         const Ecart(8),
         Text('${r['texte']}${reussi ? ' : réussi.' : ' : raté.'}', textAlign: TextAlign.center, style: K.texte(15)),
         if (reussi) ...[

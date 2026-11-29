@@ -64,6 +64,45 @@ paths:
           description: Réglages
           content: { application/json: { schema: { $ref: '#/components/schemas/Config' } } }
 
+  /legal:
+    get:
+      tags: [Démarrage]
+      summary: Pages légales visibles (CGU, confidentialité, pages ajoutées dans le tableau de bord)
+      security: []
+      responses:
+        '200':
+          description: Liste des pages
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pages: { type: array, items: { type: object, properties: { cle: { type: string }, titre: { type: string }, version: { type: string, format: date }, versionTexte: { type: string, example: 23 novembre 2026 }, lien: { type: string } } } }
+  /legal/{cle}:
+    get:
+      tags: [Démarrage]
+      summary: Une page légale (HTML déjà nettoyé, lu par legal/*.html du site)
+      security: []
+      parameters:
+        - { name: cle, in: path, required: true, schema: { type: string, example: conditions } }
+      responses:
+        '200':
+          description: La page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cle: { type: string }
+                  titre: { type: string }
+                  version: { type: string, format: date }
+                  versionTexte: { type: string }
+                  html: { type: string }
+                  majLe: { type: string, format: date-time }
+                  lien: { type: string }
+                  autres: { type: array, items: { type: object, properties: { cle: { type: string }, titre: { type: string }, lien: { type: string } } } }
+        '404': { description: Page introuvable }
+
   # ------------------------------------------------------------------ Compte
   /invite:
     post:
@@ -620,6 +659,25 @@ paths:
                   paiement: { type: boolean }
                   taux: { type: object, properties: { piecesPour500FC: { type: integer } } }
                   bouquets: { type: array, items: { $ref: '#/components/schemas/Bouquet' } }
+  /recharger:
+    get:
+      tags: [Pièces, Boutique et parcours]
+      summary: Page « Recharger » (site et APK) : bouquets de pièces et Kopo+ ensemble
+      description: "Jamais appelée par les versions Google Play et App Store (elles ne vendent rien). `compte` est le Pseudo#1234 à donner en payant. `whatsapp` : numéro (chiffres, indicatif compris) qui reçoit les commandes tant que le mobile money n'est pas branché, null sinon. Aussi présent dans /bouquets et /abonnement."
+      responses:
+        '200':
+          description: Pièces et Kopo+
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  solde: { type: integer }
+                  compte: { type: string }
+                  whatsapp: { type: [string, 'null'] }
+                  pieces: { type: object, description: 'Comme /bouquets (sans solde)' }
+                  kopoPlus: { type: object, description: 'Comme /abonnement' }
+        '401': { $ref: '#/components/responses/Erreur' }
   /abonnement:
     get:
       tags: [Pièces, Boutique et parcours]
@@ -1395,7 +1453,7 @@ components:
         google: { type: [string, 'null'], description: 'Adresse Supabase (site), null si la connexion Google est fermée' }
         supabase: { type: [object, 'null'], properties: { url: { type: string }, cleAnon: { type: [string, 'null'], description: Clé publique anon pour le SDK Supabase } } }
         googleObligatoire: { type: boolean, description: 'En ligne et entre amis : compte Google exigé (sinon : robots seulement)' }
-        liens: { type: object, properties: { site: { type: string }, conditions: { type: string, description: CGU }, confidentialite: { type: string }, support: { type: [string, 'null'] } } }
+        liens: { type: object, properties: { site: { type: string }, conditions: { type: string, description: CGU }, confidentialite: { type: string }, support: { type: [string, 'null'] }, pages: { type: array, description: "Liens légaux de Paramètres (tableau de bord, « Pages légales »), dans l'ordre", items: { type: object, properties: { cle: { type: string }, titre: { type: string }, lien: { type: string } } } } } }
         push: { type: object, properties: { web: { type: boolean }, natif: { type: boolean, description: FCM ouvert sur le serveur } } }
     VersionMobile:
       type: object
