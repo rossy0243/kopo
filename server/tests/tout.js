@@ -3123,6 +3123,12 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual(appels.at(-1).corps.network, 'orange_cd');
     await h.commencer({ ...p, operateur: 'mpesa' }, {});
     assert.strictEqual(appels.at(-1).corps.network, 'mpesa_cd');
+    // Refus de SasPay : sa raison est montrée au joueur.
+    assert.strictEqual(saspay.messageSasPay({ success: false, error: { amount: ['Le montant minimum est de 799 CDF.'] }, code: 400 }), 'Le montant minimum est de 799 CDF.');
+    assert.strictEqual(saspay.messageSasPay({ success: false, error: { message: 'Network disabled', code: 'x' } }), 'Network disabled');
+    assert.strictEqual(saspay.messageSasPay({ customer: { phone: ['Numéro invalide.'] } }), 'Numéro invalide.');
+    const refuse = saspay.creer({ SASPAY_CLE_API: 'sk_test_abc' }, { fetch: async (url, o) => (url.endsWith('/softpay/') ? reponse({ success: false, error: { network: ['Réseau indisponible.'] }, code: 400 }, 400) : fauxFetch(url, o)) });
+    await assert.rejects(refuse.commencer(p, {}), (e) => e.pourJoueur === 'Paiement refusé : Réseau indisponible.');
     // Codes forcés, et l'adresse live.
     const g = saspay.creer({ SASPAY_CLE_API: 'sk_live_x', SASPAY_ENVIRONNEMENT: 'live', SASPAY_RESEAUX: 'airtel=airtel_cd_x' }, { fetch: fauxFetch });
     await g.commencer({ ...p, operateur: 'airtel' }, {});

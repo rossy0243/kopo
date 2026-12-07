@@ -34,6 +34,21 @@ function statut(s) {
 }
 const deballer = (b) => (b && typeof b === 'object' && 'success' in b ? (b.success === true && b.data && typeof b.data === 'object' ? b.data : {}) : b || {});
 const liste = (b) => { const d = deballer(b); return Array.isArray(d) ? d : Array.isArray(d.results) ? d.results : []; };
+// Premier message lisible d'une erreur SasPay : { error: { message } }, { error: { amount: ['Le montant minimum…'] } }, { message }…
+function messageSasPay(j) {
+  if (!j || typeof j !== 'object') return null;
+  const e = j.error && typeof j.error === 'object' ? j.error : j;
+  if (typeof e.message === 'string' && e.message.trim()) return e.message.trim();
+  if (typeof j.detail === 'string' && j.detail.trim()) return j.detail.trim();
+  const fouiller = (o, n = 0) => {
+    if (n > 3 || !o) return null;
+    if (typeof o === 'string') return o.trim() || null;
+    if (Array.isArray(o)) { for (const x of o) { const t = fouiller(x, n + 1); if (t) return t; } return null; }
+    if (typeof o === 'object') { for (const [k, v] of Object.entries(o)) { if (k === 'code' || k === 'success') continue; const t = fouiller(v, n + 1); if (t) return t; } }
+    return null;
+  };
+  return fouiller(e);
+}
 const nettoyer = (v) => String(v || '').trim().replace(/^["']|["']$/g, '').trim();
 
 function creer(env = process.env, { fetch: fetch_ = globalThis.fetch } = {}) {
@@ -96,7 +111,10 @@ function creer(env = process.env, { fetch: fetch_ = globalThis.fetch } = {}) {
   }
   async function codeReseau(op) {
     if (forces[op]) return forces[op];
-    if (!reseaux || Date.now() - lusLe > 6 * 3600e3) { reseaux = await lireReseaux(); lusLe = Date.now(); }
+    if (!reseaux || Date.now() - lusLe > 6 * 3600e3) {
+      try { const r = await lireReseaux(); if (Object.keys(r).length || !reseaux) reseaux = r; lusLe = Date.now(); }
+      catch (e) { if (!reseaux) throw e; console.error('SasPay, réseaux (liste précédente gardée) :', e.message); lusLe = Date.now() - 5 * 3600e3; } // on réessaie dans une heure
+    }
     return reseaux[op] || null;
   }
 
@@ -116,7 +134,9 @@ function creer(env = process.env, { fetch: fetch_ = globalThis.fetch } = {}) {
           customer: { email: 'paiements@masano.online', first_name: pseudo, last_name: 'Masano', phone: '+' + p.telephone },
         }, 'masano-' + p.id));
       } catch (e) {
-        throw Object.assign(e, { pourJoueur: e.statutHttp && e.statutHttp < 500 && e.statutHttp !== 401 && e.statutHttp !== 403 ? 'Paiement refusé par le mobile money. Vérifie ton numéro et ton opérateur.' : undefined });
+        const refus = e.statutHttp && e.statutHttp < 500 && e.statutHttp !== 401 && e.statutHttp !== 403;
+        const raison = refus ? messageSasPay(e.corps) : null; // la raison de SasPay, telle quelle (ex. « Le montant minimum est de 799 CDF. »)
+        throw Object.assign(e, { pourJoueur: refus ? (raison ? `Paiement refusé : ${String(raison).slice(0, 160)}` : 'Paiement refusé par le mobile money. Vérifie ton numéro et ton opérateur.') : undefined });
       }
       if (!r.id) throw new Error('SasPay n\'a pas renvoyé de référence de paiement');
       if (statut(r.status) === 'echoue') throw Object.assign(new Error('SasPay : paiement refusé tout de suite (' + r.status + ')'), { pourJoueur: 'Paiement refusé par le mobile money. Vérifie ton numéro et ton opérateur.' });
@@ -153,4 +173,4 @@ function creer(env = process.env, { fetch: fetch_ = globalThis.fetch } = {}) {
   };
 }
 
-module.exports = { creer, statut };
+module.exports = { creer, statut, messageSasPay };
