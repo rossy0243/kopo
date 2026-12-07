@@ -843,7 +843,7 @@ void fenetreManquePieces(int manque, String pourQuoi, {VoidCallback? retour}) {
         ligne('missions', 'Missions du jour et défi de la semaine.', () { app.fermerFenetre(); ouvrirMissions(); }),
         ligne('enligne', 'Parties en ligne aux tables gratuites.', null),
         const Ecart(12),
-        if (!Api.sansAchats) ...[Btn.principal('Recharger mes pièces', large: true, onTap: () => ouvrirRecharger(retour: retour)), const Ecart(8)],
+        if (!Api.sansAchats) ...[Btn.principal('Recharger Pièces & Kopo+', large: true, onTap: () => ouvrirRecharger(retour: retour)), const Ecart(8)],
         Btn(retour != null ? 'Retour' : 'Fermer', large: true, onTap: retour ?? app.fermerFenetre),
       ]), 'boutique');
 }

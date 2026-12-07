@@ -8334,7 +8334,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = '677e6c1b99f8'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = '8f34b64a7cd2'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -12973,7 +12973,7 @@ svg .vb { transform-box: view-box; }
     await apiJoueur('/collection/equiper', 'POST', { objet: id }).catch(() => {});
     ouvrirBoutique();
   }
-  // Plus assez de pièces (23/11) : d'abord les moyens gratuits d'en gagner, puis « Recharger mes pièces ».
+  // Plus assez de pièces (23/11) : d'abord les moyens gratuits d'en gagner, puis « Recharger Pièces & Kopo+ ».
   // (Dans les applis Google Play et App Store, la même fenêtre sans « Recharger » : elles ne vendent rien.)
   function fenetreManquePieces(manque, pourQuoi, retour) {
     const z = el('div', 'manque-pieces');
@@ -12985,7 +12985,7 @@ svg .vb { transform-box: view-box; }
     li('missions', 'Missions du jour et défi de la semaine.', () => { fermerFenetre(); ouvrirMissions(); });
     li('enligne', 'Parties en ligne aux tables gratuites.', null);
     z.append(ul);
-    const ok = el('button', 'btn principal large', 'Recharger mes pièces'); ok.onclick = () => ouvrirRecharger(retour, 'pieces');
+    const ok = el('button', 'btn principal large', 'Recharger Pièces & Kopo+'); ok.onclick = () => ouvrirRecharger(retour, 'pieces');
     const ret = el('button', 'btn large', retour ? 'Retour' : 'Fermer'); ret.onclick = retour || fermerFenetre;
     ouvrirFenetre([el('h2', null, 'Pas assez de pièces'), z, ok, ret], 'boutique');
   }
@@ -14566,7 +14566,7 @@ svg .vb { transform-box: view-box; }
     if (!MODE_SERVEUR) corps.append(el('div', 'note-essai', 'Pièces d\'essai, remises à zéro au lancement officiel.'));
     const ok = el('button', 'btn principal large', b ? 'Récupérer' : 'OK');
     ok.onclick = () => { fermerFenetre(); majSolde(); if (b) { pop($('btnBourse'), 1.2); suiteAccueil(); } };
-    if (!b && MODE_SERVEUR) { const ach = el('button', 'btn principal large', 'Recharger mes pièces'); ach.onclick = () => ouvrirAchatPieces(() => fenetrePieces(null)); const bq = el('button', 'btn large', 'Boutique'); bq.onclick = ouvrirBoutique; ok.className = 'btn large'; ouvrirFenetre([corps, ach, bq, ok]); }
+    if (!b && MODE_SERVEUR) { const ach = el('button', 'btn principal large', 'Recharger Pièces & Kopo+'); ach.onclick = () => ouvrirAchatPieces(() => fenetrePieces(null)); const bq = el('button', 'btn large', 'Boutique'); bq.onclick = ouvrirBoutique; ok.className = 'btn large'; ouvrirFenetre([corps, ach, bq, ok]); }
     else ouvrirFenetre([corps, ok]);
   }
   function bonusDuJour() {
