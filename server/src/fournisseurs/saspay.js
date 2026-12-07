@@ -100,13 +100,28 @@ function creer(env = process.env, { fetch: fetch_ = globalThis.fetch } = {}) {
         chemin = typeof suite === 'string' && suite.startsWith(base) ? suite.slice(base.length) : null;
       }
     }
-    const r = {};
+    // Plusieurs réseaux possibles pour un opérateur (francs ou dollars, actif ou non, carte…) : on préfère
+    // l'actif, en francs congolais, de paiement (pas de retrait).
+    const devises = (n) => [n.currency, n.currency_code, ...(Array.isArray(n.currencies) ? n.currencies : []), ...(Array.isArray(n.supported_currencies) ? n.supported_currencies : [])]
+      .map((d) => String((d && (d.code || d.iso_code)) || d || '').toUpperCase()).filter(Boolean);
+    const note = (n) => {
+      const d = devises(n), texte = JSON.stringify([n.code, n.slug, n.name, n.type, n.kind]).toLowerCase();
+      return (n.is_active === false || n.active === false || n.enabled === false ? -100 : 0) + (d.includes('CDF') ? 10 : d.length ? -10 : 0)
+        + (/usd/.test(texte) ? -5 : 0) + (/payout|retrait|withdraw|card|carte/.test(texte) ? -5 : 0);
+    };
+    const r = {}, meilleure = {};
     for (const n of l.filter(deLaRdc)) {
       const code = n.code || n.slug || n.id;
       const texte = [n.code, n.slug, n.name, n.display_name, n.operator].filter(Boolean).join(' ');
-      for (const [nous, re] of Object.entries(RECONNAITRE)) if (!r[nous] && code && re.test(texte)) r[nous] = String(code);
+      for (const [nous, re] of Object.entries(RECONNAITRE)) {
+        if (!code || !re.test(texte)) continue;
+        const x = note(n);
+        if (!(nous in meilleure) || x > meilleure[nous]) { meilleure[nous] = x; r[nous] = String(code); }
+      }
     }
-    if (Object.keys(r).length < 2) console.error('SasPay, réseaux lus :', JSON.stringify(l.map((n) => ({ code: n.code || n.slug || n.id, nom: n.name || n.display_name, pays: n.country_code || n.country })).slice(0, 60)));
+    // Toujours écrit dans les journaux : la liste lue et les codes choisis (pour régler SASPAY_RESEAUX au besoin).
+    console.log('SasPay, réseaux de la RDC :', JSON.stringify(l.filter(deLaRdc).map((n) => ({ code: n.code || n.slug || n.id, nom: n.name || n.display_name, devises: devises(n), actif: n.is_active ?? n.active ?? n.enabled }))), '→ choisis :', JSON.stringify(r));
+    if (Object.keys(r).length < 2) console.error('SasPay, tous les réseaux lus :', JSON.stringify(l.map((n) => ({ code: n.code || n.slug || n.id, nom: n.name || n.display_name, pays: n.country_code || n.country })).slice(0, 60)));
     return r;
   }
   async function codeReseau(op) {

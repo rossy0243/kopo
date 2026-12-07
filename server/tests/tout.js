@@ -3123,6 +3123,13 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual(appels.at(-1).corps.network, 'orange_cd');
     await h.commencer({ ...p, operateur: 'mpesa' }, {});
     assert.strictEqual(appels.at(-1).corps.network, 'mpesa_cd');
+    // Deux réseaux Airtel en RDC (dollars et francs) : celui en francs congolais, actif.
+    const deux = saspay.creer({ SASPAY_CLE_API: 'sk_test_abc' }, { fetch: async (url, o) => (url.includes('/networks/') ? reponse({ success: true, data: [
+      { code: 'airtel_cd_usd', name: 'Airtel Money USD', country_code: 'CD', currency: 'USD' },
+      { code: 'airtel_cd_old', name: 'Airtel Money', country_code: 'CD', currency: 'CDF', is_active: false },
+      { code: 'airtel_cd', name: 'Airtel Money', country_code: 'CD', currency: 'CDF', is_active: true }] }) : fauxFetch(url, o)) });
+    await deux.commencer({ ...p, operateur: 'airtel' }, {});
+    assert.strictEqual(appels.at(-1).corps.network, 'airtel_cd');
     // Refus de SasPay : sa raison est montrée au joueur.
     assert.strictEqual(saspay.messageSasPay({ success: false, error: { amount: ['Le montant minimum est de 799 CDF.'] }, code: 400 }), 'Le montant minimum est de 799 CDF.');
     assert.strictEqual(saspay.messageSasPay({ success: false, error: { message: 'Network disabled', code: 'x' } }), 'Network disabled');
