@@ -8334,7 +8334,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = 'c8d184a737b8'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = '6ea1b6babf5c'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -15340,6 +15340,9 @@ svg .vb { transform-box: view-box; }
     document.head.append(s);
   } else lobby.demarrer();
   const codeLien = location.hash.slice(1).toUpperCase();
+  // Une place gardée en mode relais (« hote » / « joueur ») ne mène à rien quand les parties tournent sur le serveur :
+  // la reprendre bloquait l'appareil sur « Connexion… » à chaque ouverture du site. On l'oublie.
+  if (session && MODE_SERVEUR && session.role !== 'serveur') { stock.effacer(cleSession); session = null; }
   if (session && (!/^[A-Z]{4}$/.test(codeLien) || codeLien === session.code)) {
     if (session.role === 'serveur' && MODE_SERVEUR) entrerServeur(session.nom, { reconnexion: session.jetonReco, code: session.code, taille: session.taille });
     else if (session.role === 'serveur') { stock.effacer(cleSession); session = null; afficherAccueil(); }
