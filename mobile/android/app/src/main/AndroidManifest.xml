@@ -43,14 +43,16 @@
                 <data android:scheme="com.masano.masano" android:host="login-callback"/>
             </intent-filter>
             <!-- Liens du jeu (tables, Bandes, parrainage) : https://masano.online/, /kopo/, /inter8/ s'ouvrent dans l'appli.
-                 Android vérifie https://masano.online/.well-known/assetlinks.json (empreinte de la clé de signature). -->
+                 Android vérifie https://masano.online/.well-known/assetlinks.json (empreintes des clés : Google Play et APK du site).
+                 Pas de www.masano.online ici : il redirige vers masano.online, et Android refuse toute redirection pour
+                 assetlinks.json. Sur Android 11 et moins, un seul domaine en échec fait échouer TOUS les liens : ils
+                 s'ouvraient alors tous dans le navigateur. Contrôle : voir mobile/README.md (Liens du jeu → appli). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https"/>
                 <data android:host="masano.online"/>
-                <data android:host="www.masano.online"/>
                 <data android:path="/"/>
                 <data android:path="/index.html"/>
                 <data android:pathPrefix="/kopo"/>

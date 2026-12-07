@@ -5,5 +5,11 @@
 	<!-- Notifications push (APNs, via Firebase). Xcode passe en « production » à l'archivage pour l'App Store. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Universal Links : les liens https://masano.online/ (tables, Bandes, parrainage) ouvrent l'appli.
+	     iOS vérifie https://masano.online/.well-known/apple-app-site-association (identifiant d'équipe + com.masano.masano). -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:masano.online</string>
+	</array>
 </dict>
 </plist>

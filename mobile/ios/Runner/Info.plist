@@ -8,9 +8,14 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>com.masano.masano</string>
+				<!-- Bouton « Ouvrir dans l'appli » du site : masano://ouvrir?… -->
+				<string>masano</string>
 			</array>
 		</dict>
 	</array>
+	<!-- Les liens (Universal Links masano.online, masano://) sont lus par app_links (reseau/google.dart), pas par le routeur de Flutter. -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
