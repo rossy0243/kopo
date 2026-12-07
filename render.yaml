@@ -49,8 +49,8 @@ services:
         sync: false
       - key: SASPAY_CLE_API        # SasPay → Développeurs → clé secrète : sk_test_… (essais) puis sk_live_… (vrai argent)
         sync: false
-      - key: SASPAY_ENVIRONNEMENT  # sandbox (essais) ou live (vrai argent) : c'est l'adresse qui décide, pas la clé
-        value: sandbox
+      - key: SASPAY_ENVIRONNEMENT  # sandbox (essais) ou live (vrai argent) : c'est l'adresse qui décide, pas la clé. Réglé dans Render, jamais ici (une valeur ici écraserait celle de Render)
+        sync: false
       - key: SASPAY_SECRET_WEBHOOK # secret de signature du webhook (SasPay → Webhooks, montré une seule fois)
         sync: false
       - key: PAIEMENT_URL_SERVEUR  # adresse publique du serveur (pour l'adresse du webhook affichée dans le tableau de bord)
