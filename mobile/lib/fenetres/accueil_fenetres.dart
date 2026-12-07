@@ -452,9 +452,9 @@ void fenetrePieces(Map? b) {
         ]),
       ),
       const Ecart(12),
-      // Site et APK : « Recharger mes pièces » en avant (comme sur le site). Versions des stores : rien à acheter.
+      // Site et APK : « Recharger Pièces & Kopo+ » en avant (comme sur le site). Versions des stores : rien à acheter.
       if (b == null && !Api.sansAchats) ...[
-        Btn.principal('Recharger mes pièces', large: true, onTap: () => ouvrirAchatPieces(retour: () => fenetrePieces(null))),
+        Btn.principal('Recharger Pièces & Kopo+', large: true, onTap: () => ouvrirAchatPieces(retour: () => fenetrePieces(null))),
         const Ecart(8), Btn('Boutique', large: true, onTap: ouvrirBoutique),
         const Ecart(8), Btn('OK', large: true, onTap: app.fermerFenetre),
       ] else ...[
