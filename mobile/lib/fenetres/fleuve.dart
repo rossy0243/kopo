@@ -548,7 +548,8 @@ class _OngletsFleuves extends StatelessWidget {
         child: LayoutBuilder(builder: (context, c) {
           // Comme sur le site (flex: 1 0 auto) : chaque onglet a la largeur de son nom, et la place qui reste est partagée.
           final style = K.texte(14, poids: FontWeight.w600), liste = fleuvesOuverts();
-          final larg = [for (final k in liste) (TextPainter(text: TextSpan(text: _fleuves[k]!.nom, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout()).width + 21];
+          final echelle = MediaQuery.textScalerOf(context).scale(14) / 14;
+          final larg = [for (final k in liste) largeurTexte(_fleuves[k]!.nom, style, echelle) + 21];
           final reste = math.max(0.0, c.maxWidth - larg.fold(0.0, (a, b) => a + b)) / math.max(1, liste.length);
           return SingleChildScrollView(
             scrollDirection: Axis.horizontal,

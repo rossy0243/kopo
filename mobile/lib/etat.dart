@@ -583,11 +583,16 @@ class App extends ChangeNotifier {
   }
 
   Future<void> lireEnLigneServeur() async {
+    // Pendant une partie, personne ne voit ce compteur : pas d'appel au serveur ni d'écran reconstruit toutes les 8 s.
+    if (ecran == 'partie' || ecran == 'connexion') return;
     try {
       final j = await Api.appel('/en-ligne', sansJeton: true, delai: const Duration(seconds: 20));
-      joueursEnLigne = (j['joueurs'] as num?)?.toInt() ?? 0;
-      sallesOuvertes = ((j['sallesOuvertes'] as List?) ?? []).map((e) => (e as Map).cast<String, dynamic>()).where((x) => tailles.contains(x['taille'])).toList();
-      maj();
+      final n = (j['joueurs'] as num?)?.toInt() ?? 0;
+      final salles = ((j['sallesOuvertes'] as List?) ?? []).map((e) => (e as Map).cast<String, dynamic>()).where((x) => tailles.contains(x['taille'])).toList();
+      final change = n != joueursEnLigne || jsonEncode(salles) != jsonEncode(sallesOuvertes);
+      joueursEnLigne = n;
+      sallesOuvertes = salles;
+      if (change) maj(); // rien de neuf : on ne reconstruit pas l'écran
     } catch (_) {}
   }
   int get nbEnLigne => math.max(1, joueursEnLigne);

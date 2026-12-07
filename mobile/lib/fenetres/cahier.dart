@@ -404,6 +404,7 @@ Future<Uint8List> imageCahier(Vue v) async {
         ? x - tp.width
         : x;
     tp.paint(g, Offset(dx, y - tp.height / 2));
+    tp.dispose();
   }
 
   TextStyle outfit(double t, Color c, [FontWeight p = FontWeight.w500]) => TextStyle(fontFamily: K.body, fontSize: t, color: c, fontWeight: p);
@@ -442,7 +443,9 @@ Future<Uint8List> imageCahier(Vue v) async {
   }
   ecrire('Viens jouer sur MASANO', W / 2, H - 150, outfit(44, K.brass, FontWeight.w600));
   ecrire(lienDuJeu(v['jeu'] as String?).replaceAll(RegExp(r'^https?://'), '').replaceAll(RegExp(r'/$'), ''), W / 2, H - 95, outfit(34, K.muted));
-  final image = await rec.endRecording().toImage(W.toInt(), H.toInt());
+  final dessin = rec.endRecording();
+  final image = await dessin.toImage(W.toInt(), H.toInt());
+  dessin.dispose();
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
   image.dispose();
   return data!.buffer.asUint8List();
