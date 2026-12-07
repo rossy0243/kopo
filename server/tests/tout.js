@@ -3110,6 +3110,19 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     const vieux = String(Number(ts) - 600);
     assert.strictEqual(await f.notification(req({ 'x-webhook-signature': signe(vieux, corps), 'x-webhook-timestamp': vieux })), null, 'trop vieux');
     assert.strictEqual(await f.notification(req({ 'x-webhook-signature': signe(ts, corps), 'x-webhook-timestamp': ts }, corps + ' ')), null, 'corps modifié');
+    // Filtre par pays refusé (400) : toute la liste, page par page ; jamais un Orange d'un autre pays.
+    const pages = async (url, o) => {
+      appels.push({ url, ...o, corps: o.body ? JSON.parse(o.body) : null });
+      if (url.includes('?country=')) return reponse({ success: false, error: { message: 'Unknown filter country' } }, 400);
+      if (url.endsWith('/networks/')) return reponse({ success: true, data: { next: 'https://sandbox-api.saspay.me/api/v1/networks/?page=2', results: [{ code: 'orange_ci', name: 'Orange Money', country: { iso_code: 'CI' } }] } });
+      if (url.endsWith('/networks/?page=2')) return reponse({ success: true, data: { next: null, results: [{ code: 'orange_cd', name: 'Orange Money', country: { iso_code: 'CD' } }, { code: 'mpesa_cd', name: 'M-Pesa' }] } });
+      return fauxFetch(url, o);
+    };
+    const h = saspay.creer({ SASPAY_CLE_API: 'sk_test_abc' }, { fetch: pages });
+    await h.commencer({ ...p, operateur: 'orange' }, {});
+    assert.strictEqual(appels.at(-1).corps.network, 'orange_cd');
+    await h.commencer({ ...p, operateur: 'mpesa' }, {});
+    assert.strictEqual(appels.at(-1).corps.network, 'mpesa_cd');
     // Codes forcés, et l'adresse live.
     const g = saspay.creer({ SASPAY_CLE_API: 'sk_live_x', SASPAY_ENVIRONNEMENT: 'live', SASPAY_RESEAUX: 'airtel=airtel_cd_x' }, { fetch: fauxFetch });
     await g.commencer({ ...p, operateur: 'airtel' }, {});

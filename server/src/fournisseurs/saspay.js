@@ -56,7 +56,7 @@ function creer(env = process.env, { fetch: fetch_ = globalThis.fetch } = {}) {
     });
     const j = await r.json().catch(() => null);
     if (!r.ok || (j && j.success === false)) {
-      const m = j && ((j.error && j.error.message) || j.message || j.detail);
+      const m = j && ((j.error && (j.error.message || j.error.code)) || j.message || j.detail || JSON.stringify(j).slice(0, 300));
       throw Object.assign(new Error(`SasPay ${methode} ${chemin} : ${r.status} ${m || ''}`.trim()), { statutHttp: r.status, corps: j });
     }
     return j;
@@ -65,20 +65,38 @@ function creer(env = process.env, { fetch: fetch_ = globalThis.fetch } = {}) {
   // Codes des réseaux de la RDC : SASPAY_RESEAUX d'abord, sinon la liste de SasPay (gardée 6 h).
   const forces = Object.fromEntries(nettoyer(env.SASPAY_RESEAUX).split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2 && x[0] && x[1]));
   let reseaux = null, lusLe = 0;
+  // Un réseau est de la RDC si SasPay le dit (pays CD, ou code en _cd) : jamais un Orange d'un autre pays.
+  const deLaRdc = (n) => {
+    const c = n.country && typeof n.country === 'object' ? n.country : {};
+    const pays = [n.country_code, n.country_iso, n.iso_code, c.iso_code, c.code, c.iso, typeof n.country === 'string' ? n.country : null]
+      .filter((x) => typeof x === 'string' && x.length === 2).map((x) => x.toUpperCase());
+    return pays.includes('CD') || /(^|[_-])cd$/i.test(String(n.code || n.slug || ''));
+  };
+  async function lireReseaux() {
+    let l;
+    try { l = liste(await appel('GET', '/networks/?country=CD')); } catch (e) {
+      if (e.statutHttp !== 400) throw e;
+      l = []; // filtre refusé : toute la liste, page par page, triée ici
+      let chemin = '/networks/';
+      for (let i = 0; i < 10 && chemin; i++) {
+        const b = await appel('GET', chemin);
+        l.push(...liste(b));
+        const suite = deballer(b).next;
+        chemin = typeof suite === 'string' && suite.startsWith(base) ? suite.slice(base.length) : null;
+      }
+    }
+    const r = {};
+    for (const n of l.filter(deLaRdc)) {
+      const code = n.code || n.slug || n.id;
+      const texte = [n.code, n.slug, n.name, n.display_name, n.operator].filter(Boolean).join(' ');
+      for (const [nous, re] of Object.entries(RECONNAITRE)) if (!r[nous] && code && re.test(texte)) r[nous] = String(code);
+    }
+    if (Object.keys(r).length < 2) console.error('SasPay, réseaux lus :', JSON.stringify(l.map((n) => ({ code: n.code || n.slug || n.id, nom: n.name || n.display_name, pays: n.country_code || n.country })).slice(0, 60)));
+    return r;
+  }
   async function codeReseau(op) {
     if (forces[op]) return forces[op];
-    if (!reseaux || Date.now() - lusLe > 6 * 3600e3) {
-      const l = liste(await appel('GET', '/networks/?country=CD'));
-      reseaux = {};
-      for (const n of l) {
-        const pays = String(n.country_code || n.country_iso || (n.country && (n.country.iso_code || n.country.code)) || n.country || '').toUpperCase();
-        if (pays && pays !== 'CD' && pays.length === 2) continue;
-        const code = n.code || n.slug || n.id;
-        const texte = [n.code, n.slug, n.name, n.display_name, n.operator].filter(Boolean).join(' ');
-        for (const [nous, re] of Object.entries(RECONNAITRE)) if (!reseaux[nous] && code && re.test(texte)) reseaux[nous] = String(code);
-      }
-      lusLe = Date.now();
-    }
+    if (!reseaux || Date.now() - lusLe > 6 * 3600e3) { reseaux = await lireReseaux(); lusLe = Date.now(); }
     return reseaux[op] || null;
   }
 
