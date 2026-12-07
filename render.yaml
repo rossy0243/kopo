@@ -71,6 +71,9 @@ services:
       - path: /.well-known/assetlinks.json   # Android lit ce fichier pour ouvrir les liens masano.online dans l'appli
         name: Content-Type
         value: application/json
+      - path: /.well-known/apple-app-site-association   # iPhone : même rôle (Universal Links), fichier sans extension
+        name: Content-Type
+        value: application/json
 
   # Page de téléchargement de l'appli Android (app.masano.online) : dossier telecharger/ seul.
   # Le bouton pointe sur /masano.apk, redirigé vers le fichier de la release GitHub : pour publier

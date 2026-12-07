@@ -83,15 +83,26 @@ Pour une version à installer : `flutter build apk --release` (Android) ou `flut
    jeton LiveKit. Les autorisations sont déjà déclarées (Android : `RECORD_AUDIO` ; iOS : `NSMicrophoneUsageDescription`) ;
    le téléphone ne demande le micro qu'au premier toucher du bouton micro en partie, par un abonné. Après la mise à jour du
    paquet, lancer `pod install` dans `ios/` (Xcode le fait aussi au premier `flutter build ipa`).
-8. **Liens du jeu → appli (Android App Links)** : les liens `https://masano.online/` (tables `kopo/#CODE`, `?bande=`,
-   `?parrain=`) ouvrent l'appli si Android a vérifié `https://masano.online/.well-known/assetlinks.json`. Ce fichier
-   contient l'empreinte SHA-256 de la clé qui signe l'APK : la clé doit donc être **toujours la même**. Sur GitHub, l'APK
-   se signe avec la clé fixe des secrets du dépôt (*Settings → Secrets and variables → Actions*) :
-   `ANDROID_CLE_BASE64` (le fichier `.jks` en base64, `base64 -w0 masano.jks`) et `ANDROID_CLE_MOT_DE_PASSE` (alias
-   `masano`, même mot de passe pour le magasin et la clé). Le log de la construction affiche l'empreinte. Si l'appli
-   passe un jour par le Play Store avec la signature Google, ajouter aussi l'empreinte donnée par la Play Console
-   (*Intégrité de l'appli*) dans `assetlinks.json`. Le bandeau « Ouvrir dans l'appli » du site utilise
-   `masano://ouvrir?…`, qui marche même sans cette vérification.
+8. **Liens du jeu → appli (Android App Links, iPhone Universal Links)** : les liens `https://masano.online/` (tables
+   `kopo/#CODE`, `?bande=`, `?parrain=`) ouvrent l'appli si le téléphone a vérifié le fichier du site.
+   - **Android** : `https://masano.online/.well-known/assetlinks.json` contient les empreintes SHA-256 des deux clés qui
+     signent l'appli : celle de Google Play (Play App Signing, *Play Console → Intégrité de l'appli*) et `masano.jks`
+     (APK du site). L'APK du site se signe sur GitHub avec la clé fixe des secrets du dépôt (*Settings → Secrets and
+     variables → Actions*) : `ANDROID_CLE_BASE64` (`base64 -w0 masano.jks`) et `ANDROID_CLE_MOT_DE_PASSE` (alias `masano`).
+   - **Seulement `masano.online`** dans l'`intent-filter` `autoVerify` : `www.masano.online` redirige, Android refuse les
+     redirections pour `assetlinks.json`, et sur Android 11 et moins un seul domaine en échec bloque tous les liens.
+   - Contrôle côté Google (doit répondre `"linked": true`) :
+     `https://digitalassetlinks.googleapis.com/v1/assetlinks:check?source.web.site=https://masano.online&relation=delegate_permission/common.handle_all_urls&target.android_app.package_name=com.masano.masano&target.android_app.certificate.sha256_fingerprint=A1:FC:6A:1A:1F:7F:FF:05:EA:D3:67:8C:BF:AD:5E:9D:B0:A0:D6:EE:7C:B0:E2:63:7C:7A:4B:5C:02:F9:A0:C3`
+   - Contrôle sur un téléphone branché : `adb shell pm get-app-links com.masano.masano` (`masano.online: verified`).
+     Android vérifie à l'installation et à chaque mise à jour. Si le téléphone dit autre chose : *Paramètres → Applis →
+     Masano → Ouvrir par défaut → Ouvrir les liens compatibles*, puis ajouter `masano.online`.
+   - **iPhone** : `Runner.entitlements` déclare `applinks:masano.online` ; iOS lit
+     `https://masano.online/.well-known/apple-app-site-association` (identifiant d'équipe Apple + `com.masano.masano`).
+     La signature automatique de GitHub active d'elle-même la capacité *Associated Domains* de l'identifiant d'appli.
+   - Ce qui reste dans le navigateur, sur tous les téléphones : un lien tapé dans la barre d'adresse, un lien touché
+     depuis une page de masano.online, et les navigateurs intégrés de Facebook et Messenger. Pour ceux-là, le site
+     montre sur Android le bandeau « Ouvrir dans l'appli » (`masano://ouvrir?…`, qui marche même sans vérification).
+     Sur iPhone, `masano://ouvrir?…` ouvre aussi l'appli.
 
 ## Organisation du code
 
