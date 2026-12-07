@@ -809,7 +809,7 @@ Widget fenetreRecharger(Map R, {VoidCallback? retour, bool plusDabord = false}) 
   return Fenetre(titre: 'Recharger', enfants: [
     Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Piece(taille: 26), const SizedBox(width: 8), Text(App.formatPieces((R['solde'] as num?) ?? app.solde), style: K.titre(30))]),
     Muet("Compte ${R['compte'] ?? ''} · ce que tu prends arrive sur ce compte, sur le site comme dans l'appli.", taille: 12, align: TextAlign.center),
-    ...(plusDabord ? [...plus, ...pieces] : [...pieces, ...plus]),
+    ...plus, ...pieces, // Kopo+ d'abord, puis les pièces (07/12)
     const Ecart(12),
     Muet(enLigne
         ? "Touche ton choix et paie par mobile money (M-Pesa, Orange Money, Airtel Money) : tout arrive sur ton compte en quelques secondes, sur le site comme dans l'appli."

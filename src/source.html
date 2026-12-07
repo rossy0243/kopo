@@ -6993,7 +6993,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       lf.append(b);
     }
     K.append(ul, lf, el('small', 'muted', 'Kopo+ ne donne jamais d\'avantage pour gagner.'));
-    z.append(...(enPremier === 'plus' ? [K, P] : [P, K]));
+    z.append(K, P); // Kopo+ d'abord, puis les pièces (07/12)
     z.append(el('small', 'muted rc-comment', paiementEnLigne(R)
       ? 'Touche ton choix et paie par mobile money (M-Pesa, Orange Money, Airtel Money) : tout arrive sur ton compte en quelques secondes, sur le site comme dans l\'appli.'
       : R.whatsapp
