@@ -678,11 +678,83 @@ paths:
                   pieces: { type: object, description: 'Comme /bouquets (sans solde)' }
                   kopoPlus: { type: object, description: 'Comme /abonnement' }
         '401': { $ref: '#/components/responses/Erreur' }
+  /paiements:
+    get:
+      tags: [Pièces, Boutique et parcours]
+      summary: Paiement en ligne (mobile money, site et APK du site) : agrégateur branché, opérateurs, dernières commandes
+      description: "Jamais appelée par les versions Google Play et App Store. `pret` : faux sans agrégateur (WhatsApp ou « Bientôt »). `operateurs` : [{ id, nom }] (mpesa, orange, airtel, afrimoney)."
+      responses:
+        '200':
+          description: État du paiement en ligne
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pret: { type: boolean }
+                  operateurs: { type: array, items: { type: object, properties: { id: { type: string }, nom: { type: string } } } }
+                  historique: { type: array, items: { $ref: '#/components/schemas/Paiement' } }
+        '401': { $ref: '#/components/responses/Erreur' }
+    post:
+      tags: [Pièces, Boutique et parcours]
+      summary: Payer un bouquet de pièces ou Kopo+ par mobile money
+      description: "Le prix vient du serveur. Réponse : la commande (statut « attente »), avec `redirection` (page de paiement à ouvrir) ou `message` (« Confirme sur ton téléphone »). Puis redemander GET /paiements/{id} toutes les 3 s jusqu'à « paye » ou « echoue ». 403 depuis un iPhone, 503 sans agrégateur, 429 si trop de paiements en attente."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [objet, choix]
+              properties:
+                objet: { type: string, enum: [pieces, kopoPlus] }
+                choix: { type: string, description: "n° du bouquet (0, 1…) ou formule Kopo+ (mois, an)" }
+                telephone: { type: string, example: '0812345678' }
+                operateur: { type: string, enum: [mpesa, orange, airtel, afrimoney] }
+      responses:
+        '200':
+          description: Commande enregistrée et envoyée à l'agrégateur
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Paiement' }
+                  - type: object
+                    properties:
+                      redirection: { type: [string, 'null'] }
+                      message: { type: string }
+        '400': { $ref: '#/components/responses/Erreur' }
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+        '429': { $ref: '#/components/responses/Erreur' }
+        '503': { $ref: '#/components/responses/Erreur' }
+  /paiements/{id}:
+    get:
+      tags: [Pièces, Boutique et parcours]
+      summary: État d'un paiement (redemandé à l'agrégateur au plus toutes les 2 s)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: La commande
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Paiement' }
+        '404': { $ref: '#/components/responses/Erreur' }
+  /paiements/retour/{fournisseur}:
+    post:
+      tags: [Pièces, Boutique et parcours]
+      summary: Message de l'agrégateur (webhook), sans compte joueur
+      description: "Signature vérifiée (SasPay : X-Webhook-Signature, X-Webhook-Timestamp). Le message dit seulement quelle transaction regarder : le serveur demande lui-même l'état à l'agrégateur avant de livrer. Répond toujours { ok: true }."
+      security: []
+      parameters:
+        - { name: fournisseur, in: path, required: true, schema: { type: string, example: saspay } }
+      responses:
+        '200': { description: Reçu }
   /abonnement:
     get:
       tags: [Pièces, Boutique et parcours]
       summary: Abonnement Kopo+ (micro en salle, couronne dorée, voie Kopo+) et ses prix
-      description: "Prix en francs congolais seulement : 2 500 FC le mois, 25 000 FC l'an. `paiement` est faux tant que le mobile money n'est pas branché (l'admin active l'abonnement payé à la main). `micro` est faux tant que le serveur vocal (LiveKit) n'est pas réglé."
+      description: "Prix en francs congolais seulement : 2 500 FC le mois, 25 000 FC l'an. `paiement` est vrai quand l'agrégateur de paiement est branché (POST /paiements), sinon l'admin active l'abonnement payé à la main. `micro` est faux tant que le serveur vocal (LiveKit) n'est pas réglé."
       responses:
         '200':
           description: Abonnement
@@ -1246,6 +1318,18 @@ components:
       description: Erreur (message à afficher tel quel)
       content: { application/json: { schema: { $ref: '#/components/schemas/Erreur' } } }
   schemas:
+    Paiement:
+      type: object
+      properties:
+        id: { type: string }
+        objet: { type: string, enum: [pieces, kopoPlus] }
+        statut: { type: string, enum: [attente, paye, echoue, expire, ecart] }
+        francs: { type: integer }
+        detail: { type: object, description: "{ nom, pieces, bouquet } ou { nom, jours, formule }" }
+        telephone: { type: [string, 'null'], description: "4 derniers chiffres seulement" }
+        erreur: { type: [string, 'null'] }
+        cree_le: { type: string, format: date-time }
+        paye_le: { type: [string, 'null'], format: date-time }
     Erreur:
       type: object
       required: [erreur]

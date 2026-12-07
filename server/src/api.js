@@ -30,9 +30,10 @@ function clientMobile(req) {
 // Adresse publique du site (liens légaux, liens d'invitation).
 const adresseSite = (env) => String(env.SITE_URL || 'https://masano.online/').replace(/\/?$/, '/');
 
-function routesJoueurs({ base, auth, comptes, reglages, ligue, social, parcours, parrainage, matchJour, bande, fleuve, push, stickers, bouquets, abonnement, legal, env = process.env }) {
+function routesJoueurs({ base, auth, comptes, reglages, ligue, social, parcours, parrainage, matchJour, bande, fleuve, push, stickers, bouquets, abonnement, paiements, legal, env = process.env }) {
   const r = express.Router();
-  r.use(express.json({ limit: '64kb' })); // la copie du profil (PUT /profil) peut faire quelques dizaines de ko
+  // Corps brut gardé pour les messages des agrégateurs de paiement : leur signature porte sur le texte exact reçu.
+  r.use(express.json({ limit: '64kb', verify: (req, res, buf) => { if (req.url.startsWith('/paiements/retour/')) req.corpsBrut = buf; } })); // la copie du profil (PUT /profil) peut faire quelques dizaines de ko
   // Limite par adresse IP (large : en 4G, beaucoup de joueurs partagent la même adresse).
   r.use((req, res, next) => (permis('apiIp', req.ip) ? next() : res.status(429).json({ erreur: 'Trop de demandes. Réessaie dans une minute.' })));
 
@@ -209,6 +210,20 @@ function routesJoueurs({ base, auth, comptes, reglages, ligue, social, parcours,
   r.get('/recharger', joueur, (req, res) => res.json({
     solde: req.compte.solde, compte: req.compte.pseudo + '#' + req.compte.numero, whatsapp: whatsappAchat(),
     pieces: bouquets.pourJoueur(), kopoPlus: abonnement.pourJoueur(req.compte),
+  }));
+  // Paiement en ligne (agrégateur mobile money, voir paiements.js) : site et APK du site, jamais les applis des stores.
+  // operateurs : les choix proposés au joueur ; vide quand aucun agrégateur n'est branché.
+  r.get('/paiements', joueur, enveloppe(async (req, res) => res.json({ pret: !!(paiements && paiements.pret()), operateurs: paiements ? paiements.operateurs() : [], historique: paiements ? await paiements.historique(req.compte) : [] })));
+  r.post('/paiements', joueur, enveloppe(async (req, res) => {
+    if (!paiements) throw Object.assign(new Error('Le paiement mobile money arrive bientôt.'), { statut: 503 });
+    if (!permis('paiementCompte', req.compte.id)) return res.status(429).json({ erreur: 'Trop de paiements demandés. Réessaie dans une minute.' });
+    res.json(await paiements.commencer(req.compte, req.body || {}, clientMobile(req)));
+  }));
+  r.get('/paiements/:id', joueur, enveloppe(async (req, res) => res.json(await paiements.etat(req.compte, req.params.id))));
+  // Message de l'agrégateur (sans compte joueur) : il dit seulement quelle commande regarder, le serveur vérifie lui-même.
+  r.post('/paiements/retour/:fournisseur', express.urlencoded({ extended: false, limit: '64kb' }), enveloppe(async (req, res) => {
+    if (paiements) await paiements.notification(req.params.fournisseur, req);
+    res.json({ ok: true });
   }));
   // Essai de bienvenue : 7 jours de Kopo+, une seule fois, compte Google.
   r.post('/abonnement/essai', joueur, enveloppe(async (req, res) => res.json(await abonnement.essayer(req.compte))));

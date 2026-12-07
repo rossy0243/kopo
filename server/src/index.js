@@ -23,6 +23,7 @@ const { creerPush } = require('./push');
 const { creerStickers } = require('./stickers');
 const { creerBouquets } = require('./bouquets');
 const { creerAbonnement } = require('./abonnement');
+const { creerPaiements } = require('./paiements');
 const { permis } = require('./limites');
 const { creerLegal } = require('./legal');
 
@@ -61,6 +62,13 @@ async function demarrer({ port = Number(process.env.PORT || 2567), env = process
   require('./limites').appliquerLimites(reglages.get('limites'));
   if (!abonnement.microPret()) console.log('Micro éteint (LIVEKIT_URL, LIVEKIT_API_KEY et LIVEKIT_API_SECRET absents).');
   abonnement.majSalles = (id, jusqu) => { for (const s of salles) if (s.majAbonne) s.majAbonne(id, jusqu); };
+  // Paiement par agrégateur (mobile money) : pièces et Kopo+ payés sur le site. Sans PAIEMENT_FOURNISSEUR : WhatsApp ou « Bientôt ».
+  const paiements = creerPaiements(base, { bouquets, abonnement, env });
+  bouquets.paiementPret = abonnement.paiementPret = paiements.pret;
+  console.log(paiements.pret() ? `Paiement en ligne : ${paiements.nom()}.` : 'Paiement en ligne éteint (PAIEMENT_FOURNISSEUR absent).');
+  // Chaque minute : les paiements en attente sont revérifiés auprès de l'agrégateur, puis expirent après 24 h.
+  const minuteurPaiements = setInterval(() => paiements.tic().catch((e) => console.error('Paiements :', e.message)), 60e3);
+  minuteurPaiements.unref();
   // La veille de la fin d'un abonnement (ou de l'essai) : une notification avec les prix.
   const minuteurRappels = setInterval(() => abonnement.rappels(social.notifier).catch((e) => console.error('Kopo+ :', e.message)), 10 * 60e3);
   minuteurRappels.unref();
@@ -92,7 +100,7 @@ async function demarrer({ port = Number(process.env.PORT || 2567), env = process
   // version = commit déployé (Render le donne dans RENDER_GIT_COMMIT) : pour vérifier qu'une mise à jour est en ligne.
   app.get('/sante', (req, res) => res.json({ ok: true, salles: salles.size, version: (env.RENDER_GIT_COMMIT || '').slice(0, 7) || null }));
   // API des joueurs : /api (site) et /api/v1 (applis mobiles, version figée de l'API). Les deux servent les mêmes routes.
-  const routes = routesJoueurs({ base, auth, comptes, reglages, ligue, social, parcours, parrainage, matchJour, bande, fleuve, push, stickers, bouquets, abonnement, legal, env });
+  const routes = routesJoueurs({ base, auth, comptes, reglages, ligue, social, parcours, parrainage, matchJour, bande, fleuve, push, stickers, bouquets, abonnement, paiements, legal, env });
 
   // Compteur en ligne et salles ouvertes (lu par l'accueil).
   routes.get('/en-ligne', async (req, res) => {
@@ -137,7 +145,7 @@ async function demarrer({ port = Number(process.env.PORT || 2567), env = process
   app.get('/vendor/mqtt.js', (req, res) => { res.set('Cache-Control', 'public, max-age=604800'); res.type('application/javascript'); res.sendFile(path.join(__dirname, '..', '..', 'vendor', 'mqtt.min.js')); });
   app.use('/api/v1', routes);
   app.use('/api', routes);
-  app.use('/admin/api', routesAdmin({ base, auth, comptes, reglages, ligue, parcours, parrainage, bande, fleuve, push, stickers, bouquets, abonnement, legal, salles, demarrage: Date.now() }));
+  app.use('/admin/api', routesAdmin({ base, auth, comptes, reglages, ligue, parcours, parrainage, bande, fleuve, push, stickers, bouquets, abonnement, paiements, legal, salles, demarrage: Date.now() }));
   app.get('/admin', (req, res) => { res.set('Cache-Control', 'no-store'); res.set('X-Frame-Options', 'DENY'); res.sendFile(path.join(__dirname, '..', 'public', 'admin.html')); });
 
   const serveurHttp = http.createServer(app);
@@ -160,8 +168,8 @@ async function demarrer({ port = Number(process.env.PORT || 2567), env = process
   console.log(`Kopo : serveur prêt sur le port ${adresse.port} (base : ${base.genre}).`);
 
   return {
-    port: adresse.port, base, comptes, reglages, auth, ligue, social, parcours, parrainage, matchJour, bande, fleuve, push, abonnement, stickers, legal,
-    async arreter() { clearInterval(minuteurSaison); clearInterval(minuteurBande); clearInterval(minuteurPush); clearInterval(minuteurRappels); await jeu.gracefullyShutdown(false).catch(() => {}); serveurHttp.close(); await base.fermer(); },
+    port: adresse.port, base, comptes, reglages, auth, ligue, social, parcours, parrainage, matchJour, bande, fleuve, push, abonnement, stickers, legal, paiements,
+    async arreter() { clearInterval(minuteurSaison); clearInterval(minuteurBande); clearInterval(minuteurPush); clearInterval(minuteurRappels); clearInterval(minuteurPaiements); await jeu.gracefullyShutdown(false).catch(() => {}); serveurHttp.close(); await base.fermer(); },
   };
 }
 

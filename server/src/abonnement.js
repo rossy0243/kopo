@@ -69,7 +69,7 @@ function creerAbonnement(base_, env = process.env) {
     if (mois && an) { const n = 12 - Math.round(an.francs / mois.francs); an.note = n >= 1 ? `${n} mois offert${n > 1 ? 's' : ''}` : null; }
     return l;
   };
-  const offre = () => ({ paiement: false, micro: !!livekit, formules: formules(), avantages: AVANTAGES.slice() });
+  const offre = () => ({ paiement: api.paiementPret(), micro: !!livekit, formules: formules(), avantages: AVANTAGES.slice() });
 
   const etatEssai = (c) => {
     const raison = !c ? 'google' : c.kopo_plus_essai ? 'deja' : !c.auth_id ? 'google' : estAbonne(c) ? 'abonne' : null;
@@ -81,6 +81,7 @@ function creerAbonnement(base_, env = process.env) {
     prix: null, // () => { mois, an } (branché par index.js sur les réglages)
     // Salles ouvertes, pour que la couronne apparaisse tout de suite (branché par index.js).
     majSalles: () => {},
+    paiementPret: () => false, // vrai quand un agrégateur est branché (index.js, paiements.js)
 
     // Le joueur lance son essai : 7 jours de Kopo+ (micro, couronne), une seule fois, avec un compte Google
     // (sinon on recréerait des comptes invités pour enchaîner les essais). Noté avec les activations, à 0 FC.
@@ -135,17 +136,21 @@ function creerAbonnement(base_, env = process.env) {
         : await base_.query('SELECT id, pseudo, numero, statut FROM comptes WHERE id = $1', [t])).rows[0];
       if (!c) throw erreur('Joueur introuvable. Écris Pseudo#1234.', 404);
       if (c.statut !== 'actif') throw erreur('Ce compte n\'est pas actif.');
-      const jusqu = await base_.transaction(async (q) => {
-        const r = await q.query(`UPDATE comptes SET kopo_plus_jusqu = GREATEST(COALESCE(kopo_plus_jusqu, now()), now()) + make_interval(days => $2)
-          WHERE id = $1 RETURNING kopo_plus_jusqu`, [c.id, f.jours]);
-        const fin = r.rows[0].kopo_plus_jusqu;
-        await q.query('INSERT INTO abonnements (compte_id, formule, francs, jours, ref, jusqu) VALUES ($1,$2,$3,$4,$5,$6)', [c.id, f.id, f.francs, f.jours, msg, fin]);
-        const date = new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Kinshasa' });
-        await q.query("INSERT INTO notifications (compte_id, type, texte, donnees) VALUES ($1, 'cadeau', $2, $3)",
-          [c.id, `Merci ! Ton abonnement Kopo+ (${f.nom}) est actif jusqu'au ${date}. Le micro est à toi.`, JSON.stringify({ abonnement: f.id, jusqu: fin, message: `Kopo+ (${f.nom}) actif jusqu'au ${date}. Le micro est à toi.` })]);
-        return fin;
-      });
+      const jusqu = await base_.transaction((q) => api.prolonger(q, c.id, f, msg));
       return { ok: true, jusqu, joueur: { id: c.id, nom: `${c.pseudo}#${c.numero}` }, formule: f };
+    },
+
+    // Abonnement payé, dans une transaction ouverte (activation à la main ou paiement confirmé par l'agrégateur) :
+    // ajouté à la date de fin s'il en reste un, ligne dans « abonnements » et notification au joueur. Renvoie la nouvelle fin.
+    async prolonger(q, compteId, f, ref) {
+      const r = await q.query(`UPDATE comptes SET kopo_plus_jusqu = GREATEST(COALESCE(kopo_plus_jusqu, now()), now()) + make_interval(days => $2)
+        WHERE id = $1 RETURNING kopo_plus_jusqu`, [compteId, f.jours]);
+      const fin = r.rows[0].kopo_plus_jusqu;
+      await q.query('INSERT INTO abonnements (compte_id, formule, francs, jours, ref, jusqu) VALUES ($1,$2,$3,$4,$5,$6)', [compteId, f.id, f.francs, f.jours, ref, fin]);
+      const date = new Date(fin).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Kinshasa' });
+      await q.query("INSERT INTO notifications (compte_id, type, texte, donnees) VALUES ($1, 'cadeau', $2, $3)",
+        [compteId, `Merci ! Ton abonnement Kopo+ (${f.nom}) est actif jusqu'au ${date}. Le micro est à toi.`, JSON.stringify({ abonnement: f.id, jusqu: fin, message: `Kopo+ (${f.nom}) actif jusqu'au ${date}. Le micro est à toi.` })]);
+      return fin;
     },
 
     // Tableau de bord : Kopo+ offert à un joueur, à tous ou à un groupe (mêmes cibles que les cadeaux de stickers),

@@ -5,7 +5,7 @@ const express = require('express');
 const { enveloppe, publicCompte } = require('./api');
 const { emailSupabase } = require('./comptes');
 
-function routesAdmin({ base, auth, comptes, reglages, ligue, parcours, parrainage, bande, fleuve, push, stickers, bouquets, abonnement, legal, salles, demarrage }) {
+function routesAdmin({ base, auth, comptes, reglages, ligue, parcours, parrainage, bande, fleuve, push, stickers, bouquets, abonnement, paiements, legal, salles, demarrage }) {
   const r = express.Router();
   // Pages légales : quelques dizaines de ko de HTML ; le reste du tableau de bord reste limité à 50 ko.
   const json50 = express.json({ limit: '50kb' }), jsonLegal = express.json({ limit: '400kb' });
@@ -357,6 +357,14 @@ function routesAdmin({ base, auth, comptes, reglages, ligue, parcours, parrainag
     const x = await bouquets.livrer(req.body || {});
     await journal('bouquet:livre', x.joueur.id, { bouquet: x.bouquet.nom, francs: x.bouquet.francs, pieces: x.bouquet.pieces, message: req.body.message });
     res.json(x);
+  }));
+
+  // --- Paiements en ligne (agrégateur) : l'agrégateur branché, les dernières commandes, et « Revérifier » une commande.
+  r.get('/paiements', enveloppe(async (req, res) => res.json(n2(paiements ? await paiements.resumeAdmin() : { pret: false, commandes: [], totaux: [] }))));
+  r.post('/paiements/:id/verifier', enveloppe(async (req, res) => {
+    const p = await paiements.reverifier(req.params.id);
+    await journal('paiement:verifie', p.compte_id, { paiement: p.id, statut: p.statut });
+    res.json(n2({ ok: true, statut: p.statut }));
   }));
 
   // --- Abonnement Kopo+ (micro) : formules, abonnés, et un abonnement activé à la main (paiement mobile money reçu).

@@ -573,3 +573,27 @@ CREATE TABLE IF NOT EXISTS pages_legales_versions (
   cree_le timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS pages_legales_versions_cle ON pages_legales_versions (cle, id DESC);
+
+-- ===== Paiements par agrégateur (07/12) : pièces et Kopo+ payés en mobile money sur le site (et l'APK du site),
+-- jamais dans les applis Google Play et App Store. Une ligne par commande ; la livraison (pièces ou jours de Kopo+)
+-- se fait une seule fois, quand l'agrégateur confirme le paiement (vérifié auprès de lui, jamais cru sur parole).
+CREATE TABLE IF NOT EXISTS paiements (
+  id              text PRIMARY KEY,                 -- p_… : notre référence, donnée à l'agrégateur
+  compte_id       text NOT NULL REFERENCES comptes(id),
+  objet           text NOT NULL,                    -- pieces, kopoPlus
+  choix           text NOT NULL,                    -- n° du bouquet, ou formule Kopo+ (mois, an)
+  francs          integer NOT NULL,                 -- prix demandé, en francs congolais
+  detail          jsonb NOT NULL,                   -- ce qui sera livré, figé à la commande (nom, pièces ou jours)
+  telephone       text,                             -- numéro mobile money (243…)
+  operateur       text,                             -- mpesa, orange, airtel, afrimoney
+  fournisseur     text NOT NULL,                    -- l'agrégateur (PAIEMENT_FOURNISSEUR)
+  ref_fournisseur text,                             -- la référence de la transaction chez l'agrégateur
+  statut          text NOT NULL DEFAULT 'attente',  -- attente, paye, echoue, expire, ecart (montant reçu trop bas)
+  erreur          text,                             -- raison d'un échec, dite par l'agrégateur
+  verifie_le      timestamptz,                      -- dernière question posée à l'agrégateur
+  paye_le         timestamptz,
+  cree_le         timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS paiements_compte ON paiements (compte_id, cree_le DESC);
+CREATE INDEX IF NOT EXISTS paiements_attente ON paiements (cree_le) WHERE statut = 'attente';
+CREATE INDEX IF NOT EXISTS paiements_ref ON paiements (fournisseur, ref_fournisseur);

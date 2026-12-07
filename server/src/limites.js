@@ -31,6 +31,7 @@ const LIMITES = {
   apiIp: { max: 600, fenetreMs: 60e3 }, // par adresse IP et par minute (large : plusieurs joueurs partagent souvent une adresse en 4G)
   codesIp: { max: 60, fenetreMs: 60e3 }, // GET /api/salles/:code par adresse IP et par minute
   codesCompte: { max: 30, fenetreMs: 60e3 }, // entrées dans une salle avec un code, par compte et par minute
+  paiementCompte: { max: 5, fenetreMs: 60e3 }, // paiements commencés (POST /api/paiements) par compte et par minute
   messages: { max: 20, fenetreMs: 1000 }, // messages d'un joueur dans une salle, par seconde
 };
 const SALLES_MAX = 3; // salles où un même compte est connecté en même temps

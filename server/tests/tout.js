@@ -2990,6 +2990,137 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.ok(j.some((x) => x.action === 'legal:modifier' && x.cible === 'conditions'));
     assert.strictEqual(nettoyerHtml('<style>a{}</style><iframe src=x></iframe><p class="a-completer" style="color:red">ok</p>'), '<p class="a-completer">ok</p>');
   });
+  // --- Paiement en ligne (agrégateur mobile money) : sans agrégateur, rien ne se paie ; avec l'agrégateur simulé, tout le circuit.
+  console.log('Paiement en ligne');
+  await test('sans agrégateur : « Bientôt », aucune commande possible', async () => {
+    const a = await invite('SansAgreg');
+    assert.deepStrictEqual((await api('/api/v1/paiements', { jeton: a.jeton })).json, { pret: false, operateurs: [], historique: [] });
+    const r = await api('/api/v1/paiements', { methode: 'POST', jeton: a.jeton, corps: { objet: 'pieces', choix: 0, telephone: '0812345678', operateur: 'mpesa' } });
+    assert.strictEqual(r.statut, 503);
+    assert.strictEqual((await api('/admin/api/paiements', { jeton: adminJeton })).json.pret, false);
+  });
+  await test('numéros mobile money de la RDC', () => {
+    const { numeroRdc } = require('../src/paiements');
+    for (const [v, n] of [['0812345678', '243812345678'], ['+243 81 234 56 78', '243812345678'], ['00243-99-123-4567', '243991234567'], ['812345678', '243812345678']]) assert.strictEqual(numeroRdc(v), n, v);
+    for (const v of ['', '12345', '0712345678', '+33612345678', '24381234567']) assert.strictEqual(numeroRdc(v), null, v);
+  });
+  await srv.arreter();
+  srv = await demarrer({ port: 0, env: { NODE_ENV: 'test', SECRET_SERVEUR: 'x'.repeat(40), ADMIN_MOT_DE_PASSE: 'motdepasse-admin', ADMIN_TOTP: TOTP, SUPABASE_JWT_SECRET: 's'.repeat(40), PAIEMENT_FOURNISSEUR: 'simulation', PAIEMENT_SIMULATION_DELAI_MS: '300', PAIEMENT_URL_SERVEUR: 'https://serveur.example' } });
+  URL_ = 'http://localhost:' + srv.port;
+  const attendrePaiement = async (jeton, id) => { let p; for (let i = 0; i < 40; i++) { p = (await api('/api/v1/paiements/' + id, { jeton })).json; if (p.statut !== 'attente') break; await attendre(150); } return p; };
+  await test('pièces payées en ligne : prix du serveur, livrées une seule fois, notification', async () => {
+    const a = await invite('PayeurPieces');
+    const P = (await api('/api/v1/paiements', { jeton: a.jeton })).json;
+    assert.strictEqual(P.pret, true); assert.ok(P.operateurs.some((o) => o.id === 'mpesa'));
+    assert.strictEqual((await api('/api/v1/recharger', { jeton: a.jeton })).json.pieces.paiement, true);
+    assert.strictEqual((await api('/api/v1/recharger', { jeton: a.jeton })).json.kopoPlus.paiement, true);
+    const avant = (await api('/api/pieces', { jeton: a.jeton })).json.solde;
+    const commande = (corps) => api('/api/v1/paiements', { methode: 'POST', jeton: a.jeton, corps });
+    assert.strictEqual((await commande({ objet: 'pieces', choix: 99, telephone: '0812345678', operateur: 'mpesa' })).statut, 400);
+    assert.strictEqual((await commande({ objet: 'pieces', choix: 1, telephone: '12', operateur: 'mpesa' })).statut, 400);
+    assert.strictEqual((await commande({ objet: 'pieces', choix: 1, telephone: '0812345678', operateur: 'inconnu' })).statut, 400);
+    assert.strictEqual((await commande({ objet: 'or', choix: 1, telephone: '0812345678', operateur: 'mpesa' })).statut, 400);
+    // Le prix envoyé par le téléphone ne compte pas.
+    const r = await commande({ objet: 'pieces', choix: 1, telephone: '+243 81 234 5678', operateur: 'mpesa', francs: 1, pieces: 999999 });
+    assert.strictEqual(r.statut, 200, JSON.stringify(r.json));
+    assert.strictEqual(r.json.statut, 'attente'); assert.strictEqual(r.json.francs, 2000); assert.strictEqual(r.json.detail.pieces, 850);
+    assert.strictEqual(r.json.telephone, '•••5678'); assert.ok(r.json.message);
+    const fin = await attendrePaiement(a.jeton, r.json.id);
+    assert.strictEqual(fin.statut, 'paye');
+    // Deux messages de l'agrégateur de plus : rien n'est livré deux fois.
+    await api('/api/paiements/retour/simulation', { methode: 'POST', corps: { id: r.json.id } });
+    await api('/api/paiements/retour/simulation', { methode: 'POST', corps: { id: r.json.id } });
+    assert.strictEqual((await api('/api/pieces', { jeton: a.jeton })).json.solde, avant + 850);
+    assert.ok((await api('/api/notifications', { jeton: a.jeton })).json.liste.some((n) => /Petit sac.*\+850/.test(n.texte)));
+    // Un autre joueur ne voit pas cette commande.
+    const b = await invite('Curieux');
+    assert.strictEqual((await api('/api/v1/paiements/' + r.json.id, { jeton: b.jeton })).statut, 404);
+    // Compté dans les ventes de bouquets du tableau de bord.
+    const adm = (await api('/admin/api/bouquets', { jeton: adminJeton })).json;
+    assert.match(adm.livraisons[0].ref, /:2000FC:paiement p_/);
+  });
+  await test('Kopo+ payé en ligne : jours ajoutés, et paiement refusé par le mobile money', async () => {
+    const a = await invite('PayeurPlus');
+    const r = await api('/api/v1/paiements', { methode: 'POST', jeton: a.jeton, corps: { objet: 'kopoPlus', choix: 'mois', telephone: '0991234567', operateur: 'airtel' } });
+    assert.strictEqual(r.statut, 200); assert.strictEqual(r.json.francs, 2500);
+    assert.strictEqual((await attendrePaiement(a.jeton, r.json.id)).statut, 'paye');
+    const ab = (await api('/api/v1/abonnement', { jeton: a.jeton })).json;
+    assert.strictEqual(ab.actif, true);
+    assert.ok(new Date(ab.jusqu) - Date.now() > 29 * 864e5);
+    const refuse = await api('/api/v1/paiements', { methode: 'POST', jeton: a.jeton, corps: { objet: 'kopoPlus', choix: 'an', telephone: '0810000000', operateur: 'orange' } });
+    const p = await attendrePaiement(a.jeton, refuse.json.id);
+    assert.strictEqual(p.statut, 'echoue'); assert.match(p.erreur, /Solde insuffisant/);
+    assert.strictEqual((await api('/api/v1/abonnement', { jeton: a.jeton })).json.jusqu, ab.jusqu, 'rien de plus');
+    assert.deepStrictEqual((await api('/api/v1/paiements', { jeton: a.jeton })).json.historique.map((x) => x.statut), ['echoue', 'paye']);
+  });
+  await test('paiement : refusé depuis un iPhone, trop de commandes en attente, montant reçu trop bas', async () => {
+    const a = await invite('PayeurLimites');
+    const corps = { objet: 'pieces', choix: 0, telephone: '0812345678', operateur: 'mpesa' };
+    const ios = await fetch(URL_ + '/api/v1/paiements', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + a.jeton, 'x-masano-client': 'ios/1.0.0' }, body: JSON.stringify(corps) });
+    assert.strictEqual(ios.status, 403);
+    for (let i = 0; i < 3; i++) assert.strictEqual((await api('/api/v1/paiements', { methode: 'POST', jeton: a.jeton, corps })).statut, 200);
+    assert.strictEqual((await api('/api/v1/paiements', { methode: 'POST', jeton: a.jeton, corps })).statut, 429);
+    // L'agrégateur dit « payé » mais pour moins que le prix : rien n'est livré, l'admin voit l'écart.
+    const { creerPaiements } = require('../src/paiements');
+    const faux = { nom: 'faux', async commencer(p) { return { ref: 'f-' + p.id }; }, async verifier() { return { statut: 'paye', francs: 100, devise: 'CDF' }; }, async notification() { return null; } };
+    const livres = [];
+    const pf = creerPaiements(srv.base, { fournisseur: faux, env: {}, bouquets: { liste: () => [{ id: 0, nom: 'Poignée', francs: 500, pieces: 200 }], crediter: async () => livres.push(1) }, abonnement: { formules: () => [] } });
+    const b = await invite('PayeurEcart');
+    const c = await pf.commencer({ id: b.compte.id, pseudo: 'x', numero: '0001' }, corps);
+    assert.strictEqual((await pf.reverifier(c.id)).statut, 'ecart'); assert.strictEqual(livres.length, 0);
+    const adm = (await api('/admin/api/paiements', { jeton: adminJeton })).json;
+    assert.strictEqual(adm.fournisseur, 'simulation'); assert.strictEqual(adm.notification, 'https://serveur.example/api/paiements/retour/simulation');
+    assert.ok(adm.commandes.some((x) => x.statut === 'ecart')); assert.ok(adm.totaux.some((x) => x.statut === 'paye'));
+    // Revérifier depuis le tableau de bord, noté au journal.
+    const v = await api(`/admin/api/paiements/${adm.commandes.find((x) => x.statut === 'attente').id}/verifier`, { methode: 'POST', jeton: adminJeton });
+    assert.strictEqual(v.statut, 200);
+  });
+  await test('SasPay : demande au téléphone, vérification, webhook signé, réseaux de la RDC', async () => {
+    const saspay = require('../src/fournisseurs/saspay');
+    const appels = [];
+    const reponse = (corps, statut = 200) => ({ ok: statut < 400, status: statut, json: async () => corps });
+    const fauxFetch = async (url, o) => {
+      appels.push({ url, ...o, corps: o.body ? JSON.parse(o.body) : null });
+      if (url.includes('/networks/')) return reponse({ success: true, code: 200, data: [{ code: 'vodacom_cd', name: 'Vodacom M-Pesa', country_code: 'CD' }, { code: 'orange_cd', name: 'Orange Money', country_code: 'CD' }, { code: 'mtn_bj', name: 'MTN', country_code: 'BJ' }] });
+      if (url.endsWith('/payments/softpay/')) return reponse({ success: true, code: 201, data: { id: 'pay-123', status: 'pending' } });
+      if (url.includes('/verify/')) return reponse({ success: true, data: { id: 'pay-123', status: 'success', amount: '2000.00', currency: 'CDF' } });
+      return reponse({ message: 'inconnu' }, 404);
+    };
+    assert.throws(() => saspay.creer({}), /SASPAY_CLE_API/);
+    const f = saspay.creer({ SASPAY_CLE_API: 'sk_test_abc', SASPAY_SECRET_WEBHOOK: 'whsec' }, { fetch: fauxFetch });
+    const p = { id: 'p_x1', francs: 2000, telephone: '243812345678', operateur: 'mpesa' };
+    const r = await f.commencer(p, { description: 'Masano : 850 pièces', compte: 'Rossy#1234' });
+    assert.deepStrictEqual(r, { ref: 'pay-123', redirection: null });
+    const envoi = appels.find((a) => a.url.endsWith('/softpay/'));
+    assert.strictEqual(envoi.url, 'https://sandbox-api.saspay.me/api/v1/payments/softpay/');
+    assert.strictEqual(envoi.headers.Authorization, 'Bearer sk_test_abc'); assert.strictEqual(envoi.headers['Idempotency-Key'], 'masano-p_x1');
+    assert.deepStrictEqual({ ...envoi.corps, customer: undefined }, { amount: '2000.00', currency: 'CDF', country: 'CD', network: 'vodacom_cd', description: 'Masano : 850 pièces', customer: undefined });
+    assert.strictEqual(envoi.corps.customer.phone, '+243812345678'); assert.strictEqual(envoi.corps.customer.first_name, 'Rossy');
+    await assert.rejects(f.commencer({ ...p, operateur: 'airtel' }, {}), (e) => /pas encore disponible/.test(e.pourJoueur));
+    const v = await f.verifier({ ...p, ref_fournisseur: 'pay-123' });
+    assert.strictEqual(v.statut, 'paye'); assert.strictEqual(v.francs, 2000); assert.strictEqual(v.devise, 'CDF');
+    assert.strictEqual(saspay.statut('FAILED'), 'echoue'); assert.strictEqual(saspay.statut('processing'), 'attente'); assert.strictEqual(saspay.statut('???'), 'attente');
+    // Webhook : signature HMAC du « horodatage.corps brut », à 5 minutes près.
+    const corps = JSON.stringify({ event: 'transaction.completed', data: { id: 'pay-123', status: 'success' } });
+    const ts = String(Math.floor(Date.now() / 1000));
+    const signe = (t, c, cle = 'whsec') => require('crypto').createHmac('sha256', cle).update(t + '.' + c).digest('hex');
+    const req = (h, c = corps) => ({ corpsBrut: Buffer.from(c), get: (k) => h[k.toLowerCase()] });
+    assert.deepStrictEqual(await f.notification(req({ 'x-webhook-signature': signe(ts, corps), 'x-webhook-timestamp': ts })), { ref: 'pay-123' });
+    assert.strictEqual(await f.notification(req({ 'x-webhook-signature': signe(ts, corps, 'autre'), 'x-webhook-timestamp': ts })), null, 'mauvaise clé');
+    const vieux = String(Number(ts) - 600);
+    assert.strictEqual(await f.notification(req({ 'x-webhook-signature': signe(vieux, corps), 'x-webhook-timestamp': vieux })), null, 'trop vieux');
+    assert.strictEqual(await f.notification(req({ 'x-webhook-signature': signe(ts, corps), 'x-webhook-timestamp': ts }, corps + ' ')), null, 'corps modifié');
+    // Codes forcés, et l'adresse live.
+    const g = saspay.creer({ SASPAY_CLE_API: 'sk_live_x', SASPAY_ENVIRONNEMENT: 'live', SASPAY_RESEAUX: 'airtel=airtel_cd_x' }, { fetch: fauxFetch });
+    await g.commencer({ ...p, operateur: 'airtel' }, {});
+    assert.strictEqual(appels.at(-1).url, 'https://api.saspay.me/api/v1/payments/softpay/'); assert.strictEqual(appels.at(-1).corps.network, 'airtel_cd_x');
+  });
+  await test('simulation refusée en production', () => {
+    const { choisirFournisseur } = require('../src/fournisseurs');
+    assert.strictEqual(choisirFournisseur({ PAIEMENT_FOURNISSEUR: 'simulation', NODE_ENV: 'production' }), null);
+    assert.strictEqual(choisirFournisseur({ PAIEMENT_FOURNISSEUR: 'inconnu' }), null);
+    assert.strictEqual(choisirFournisseur({}), null);
+  });
   await srv.arreter();
   console.log(`\n${reussis} tests réussis, ${echecs} en échec.`);
   process.exit(echecs ? 1 : 0);

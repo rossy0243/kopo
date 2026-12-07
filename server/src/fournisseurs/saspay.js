@@ -1,0 +1,138 @@
+// SasPay (07/12) : l'agrégateur de Masano. Mobile money en RDC (M-Pesa, Orange Money, Airtel Money, Afrimoney), en francs congolais.
+// Doc : https://docs.saspay.me/api-reference/introduction
+//
+//   POST {base}/payments/softpay/   (Authorization: Bearer sk_…, Idempotency-Key)  → { id, status, checkout_url? }
+//       la demande part sur le téléphone du joueur ; certains réseaux renvoient plutôt une page de paiement (checkout_url)
+//   GET  {base}/payments/{id}/verify/  → { status, amount, currency }   (seule source de vérité)
+//   GET  {base}/networks/?country=CD   → les réseaux mobile money de la RDC et leur code
+//   Webhook (créé dans le tableau de bord SasPay) : { event: 'transaction.…', data: { id, status, amount, currency } },
+//       signé : X-Webhook-Signature = HMAC-SHA256 hex de « {X-Webhook-Timestamp}.{corps brut} », horodatage à 5 min près.
+//   Réponses parfois enveloppées : { success: true, data: {…}, code: 200 }.
+//
+// Variables d'environnement (Render → kopo-serveur → Environment), jamais dans le code ni dans le chat :
+//   PAIEMENT_FOURNISSEUR=saspay
+//   SASPAY_CLE_API          clé secrète sk_test_… (essais) ou sk_live_… (vrai argent)
+//   SASPAY_SECRET_WEBHOOK   secret de signature du webhook (montré une seule fois dans le tableau de bord SasPay)
+//   SASPAY_ENVIRONNEMENT    sandbox (par défaut) ou live. C'est l'adresse qui décide : une clé sk_test_ envoyée
+//                           à l'adresse live déplace du vrai argent.
+//   SASPAY_RESEAUX          (facultatif) codes des réseaux si la détection automatique se trompe :
+//                           mpesa=vodacom_cd,orange=orange_cd,airtel=airtel_cd,afrimoney=afrimoney_cd
+'use strict';
+const crypto = require('crypto');
+
+const BASES = { sandbox: 'https://sandbox-api.saspay.me/api/v1', live: 'https://api.saspay.me/api/v1' };
+// Nos opérateurs et les mots qui les reconnaissent dans la liste des réseaux de SasPay.
+const RECONNAITRE = { mpesa: /m-?pesa|vodacom/i, orange: /orange/i, airtel: /airtel/i, afrimoney: /afri/i };
+const TOLERANCE_S = 300;
+
+// Statut SasPay → le nôtre. Un statut inconnu reste « attente » : il ne livre ni n'échoue jamais.
+function statut(s) {
+  const v = String(s || '').trim().toLowerCase();
+  if (['success', 'successful', 'succeeded', 'complete', 'completed', 'paid'].includes(v)) return 'paye';
+  if (['failure', 'failed', 'declined', 'error', 'cancelled', 'canceled', 'expired', 'rejected'].includes(v)) return 'echoue';
+  return 'attente';
+}
+const deballer = (b) => (b && typeof b === 'object' && 'success' in b ? (b.success === true && b.data && typeof b.data === 'object' ? b.data : {}) : b || {});
+const liste = (b) => { const d = deballer(b); return Array.isArray(d) ? d : Array.isArray(d.results) ? d.results : []; };
+const nettoyer = (v) => String(v || '').trim().replace(/^["']|["']$/g, '').trim();
+
+function creer(env = process.env, { fetch: fetch_ = globalThis.fetch } = {}) {
+  const cle = nettoyer(env.SASPAY_CLE_API);
+  const secret = nettoyer(env.SASPAY_SECRET_WEBHOOK);
+  const environnement = nettoyer(env.SASPAY_ENVIRONNEMENT || 'sandbox').toLowerCase();
+  if (!cle) throw new Error('SASPAY_CLE_API absente');
+  if (!BASES[environnement]) throw new Error('SASPAY_ENVIRONNEMENT doit valoir sandbox ou live');
+  const base = nettoyer(env.SASPAY_URL) || BASES[environnement];
+  if (environnement === 'live' && /^sk_test_/.test(cle)) console.error('SasPay : clé sk_test_ avec l\'adresse live (vrai argent) : vérifie SASPAY_CLE_API.');
+  if (environnement === 'sandbox' && /^sk_live_/.test(cle)) console.error('SasPay : clé sk_live_ avec l\'adresse sandbox : vérifie SASPAY_ENVIRONNEMENT.');
+  if (!secret) console.error('SasPay : SASPAY_SECRET_WEBHOOK absent, messages de SasPay ignorés (les paiements sont quand même revérifiés chaque minute).');
+
+  async function appel(methode, chemin, corps, idem) {
+    const r = await fetch_(base + chemin, {
+      method: methode,
+      headers: { Accept: 'application/json', Authorization: 'Bearer ' + cle, ...(corps ? { 'Content-Type': 'application/json' } : {}), ...(idem ? { 'Idempotency-Key': idem } : {}) },
+      body: corps ? JSON.stringify(corps) : undefined,
+      signal: AbortSignal.timeout(20000),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || (j && j.success === false)) {
+      const m = j && ((j.error && j.error.message) || j.message || j.detail);
+      throw Object.assign(new Error(`SasPay ${methode} ${chemin} : ${r.status} ${m || ''}`.trim()), { statutHttp: r.status, corps: j });
+    }
+    return j;
+  }
+
+  // Codes des réseaux de la RDC : SASPAY_RESEAUX d'abord, sinon la liste de SasPay (gardée 6 h).
+  const forces = Object.fromEntries(nettoyer(env.SASPAY_RESEAUX).split(',').map((x) => x.split('=').map((y) => y.trim())).filter((x) => x.length === 2 && x[0] && x[1]));
+  let reseaux = null, lusLe = 0;
+  async function codeReseau(op) {
+    if (forces[op]) return forces[op];
+    if (!reseaux || Date.now() - lusLe > 6 * 3600e3) {
+      const l = liste(await appel('GET', '/networks/?country=CD'));
+      reseaux = {};
+      for (const n of l) {
+        const pays = String(n.country_code || n.country_iso || (n.country && (n.country.iso_code || n.country.code)) || n.country || '').toUpperCase();
+        if (pays && pays !== 'CD' && pays.length === 2) continue;
+        const code = n.code || n.slug || n.id;
+        const texte = [n.code, n.slug, n.name, n.display_name, n.operator].filter(Boolean).join(' ');
+        for (const [nous, re] of Object.entries(RECONNAITRE)) if (!reseaux[nous] && code && re.test(texte)) reseaux[nous] = String(code);
+      }
+      lusLe = Date.now();
+    }
+    return reseaux[op] || null;
+  }
+
+  return {
+    nom: 'saspay',
+    environnement,
+    async commencer(p, { description, compte }) {
+      let reseau;
+      try { reseau = await codeReseau(p.operateur); } catch (e) { throw Object.assign(new Error('Réseaux SasPay illisibles : ' + e.message), { pourJoueur: 'Le paiement mobile money ne répond pas. Réessaie dans un instant.' }); }
+      if (!reseau) throw Object.assign(new Error(`Réseau SasPay introuvable pour ${p.operateur} en RDC (SASPAY_RESEAUX)`), { pourJoueur: 'Cet opérateur n\'est pas encore disponible. Choisis-en un autre.' });
+      const pseudo = String(compte || 'Joueur').split('#')[0].replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 30) || 'Joueur';
+      let r;
+      try {
+        r = deballer(await appel('POST', '/payments/softpay/', {
+          amount: p.francs.toFixed(2), currency: 'CDF', country: 'CD', network: reseau,
+          description: String(description || 'Masano').slice(0, 120),
+          customer: { email: 'paiements@masano.online', first_name: pseudo, last_name: 'Masano', phone: '+' + p.telephone },
+        }, 'masano-' + p.id));
+      } catch (e) {
+        throw Object.assign(e, { pourJoueur: e.statutHttp && e.statutHttp < 500 && e.statutHttp !== 401 && e.statutHttp !== 403 ? 'Paiement refusé par le mobile money. Vérifie ton numéro et ton opérateur.' : undefined });
+      }
+      if (!r.id) throw new Error('SasPay n\'a pas renvoyé de référence de paiement');
+      if (statut(r.status) === 'echoue') throw Object.assign(new Error('SasPay : paiement refusé tout de suite (' + r.status + ')'), { pourJoueur: 'Paiement refusé par le mobile money. Vérifie ton numéro et ton opérateur.' });
+      return { ref: String(r.id), redirection: r.checkout_url || r.payment_url || null };
+    },
+    async verifier(p) {
+      if (!p.ref_fournisseur) return { statut: 'attente' };
+      const d = deballer(await appel('GET', `/payments/${encodeURIComponent(p.ref_fournisseur)}/verify/`));
+      const s = statut(d.status);
+      const montant = d.amount != null ? d.amount : d.requested_amount;
+      return {
+        statut: s, ref: d.id ? String(d.id) : p.ref_fournisseur,
+        francs: s === 'paye' && montant != null && montant !== '' ? Number(montant) : null,
+        devise: d.currency ? String(d.currency).toUpperCase() : null,
+        recu: d.operator_reference || d.external_reference || d.reference || null,
+        raison: s === 'echoue' ? String(d.failure_reason || d.message || d.status || 'Paiement refusé ou annulé.') : null,
+      };
+    },
+    // Message de SasPay : signature vérifiée sur le corps brut, puis seulement « regarde la transaction data.id ».
+    async notification(req) {
+      if (!secret) return null;
+      const brut = req.corpsBrut ? req.corpsBrut.toString('utf8') : '';
+      const sig = String(req.get('x-webhook-signature') || '').trim().toLowerCase();
+      const ts = String(req.get('x-webhook-timestamp') || '').trim();
+      if (!brut || !sig || !/^\d+$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > TOLERANCE_S) return null;
+      const attendu = crypto.createHmac('sha256', secret).update(ts + '.' + brut).digest('hex');
+      if (sig.length !== attendu.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(attendu))) return null;
+      const b = JSON.parse(brut);
+      if (!b || !String(b.event || '').startsWith('transaction.')) return null;
+      const d = b.data || {};
+      const id = d.id || d.payment_id || d.transaction_id;
+      return id ? { ref: String(id) } : null;
+    },
+  };
+}
+
+module.exports = { creer, statut };

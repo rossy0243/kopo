@@ -521,8 +521,9 @@ void _acheterStickers(Map s, int solde, {String? sticker, String? pack, required
 // Page « Recharger » (23/11), comme sur le site : bouquets de pièces du moins cher (500 FC) au plus cher (40 000 FC),
 // prix fixés par le serveur au taux des stickers (200 pièces ≈ 500 FC), et Kopo+. APK du site seulement : les versions
 // Google Play et App Store (Api.sansAchats) ne vendent rien et n'y mènent jamais.
-// Tant que le mobile money n'est pas branché : si le tableau de bord donne un numéro WhatsApp, toucher un choix ouvre
-// WhatsApp avec la commande toute prête (et le Pseudo#1234) ; l'admin encaisse et livre. Sinon « Bientôt ».
+// Agrégateur branché (paiement en ligne) : toucher un choix ouvre « Payer par mobile money » (voir ouvrirPaiement).
+// Sinon, si le tableau de bord donne un numéro WhatsApp, toucher un choix ouvre WhatsApp avec la commande toute prête
+// (et le Pseudo#1234) ; l'admin encaisse et livre. Sinon « Bientôt ».
 Future<void> ouvrirAchatPieces({VoidCallback? retour}) => ouvrirRecharger(retour: retour);
 
 Future<void> ouvrirRecharger({VoidCallback? retour, bool plusDabord = false}) async {
@@ -537,11 +538,188 @@ Future<void> ouvrirRecharger({VoidCallback? retour, bool plusDabord = false}) as
 }
 
 String texteCommande(String compte, String quoi) => 'Bonjour Masano ! Je veux $quoi pour mon compte $compte. Comment je paie par mobile money ?';
-Future<void> commander(Map R, String quoi) async {
+Future<void> commander(Map R, String quoi, {Map? achat}) async {
+  if (Api.sansAchats) return;
+  if (achat != null && paiementEnLigne(R)) return ouvrirPaiement(achat);
   final n = R['whatsapp'];
-  if (Api.sansAchats || n is! String || n.isEmpty) { app.toast('Le paiement mobile money arrive bientôt.', Niv.alerte); return; }
+  if (n is! String || n.isEmpty) { app.toast('Le paiement mobile money arrive bientôt.', Niv.alerte); return; }
   final u = Uri.parse('https://wa.me/$n?text=${Uri.encodeComponent(texteCommande('${R['compte']}', quoi))}');
   if (!await launchUrl(u, mode: LaunchMode.externalApplication)) app.toast("Impossible d'ouvrir WhatsApp.", Niv.echec);
+}
+
+// ---------------------------------------------------------------- Paiement mobile money (07/12, agrégateur SasPay)
+// Comme sur le site : quand le serveur dit `paiement` (agrégateur branché), toucher un choix ouvre « Payer par mobile
+// money » (opérateur + numéro) au lieu de WhatsApp. APK du site seulement : jamais dans les versions Google Play et
+// App Store (Api.sansAchats), qui ne vendent rien ; le serveur refuse aussi une commande venue d'un iPhone.
+bool paiementEnLigne(Map R) =>
+    R['paiement'] == true || (R['pieces'] is Map && R['pieces']['paiement'] == true) || (R['kopoPlus'] is Map && R['kopoPlus']['paiement'] == true);
+
+/// achat : { objet: 'pieces' | 'kopoPlus', choix, nom, francs }. Le serveur refixe le prix à la commande.
+Future<void> ouvrirPaiement(Map achat) async {
+  if (Api.sansAchats) return;
+  Map P;
+  try { P = await Api.get('/paiements') as Map; } catch (e) { app.toast(messageErreur(e), Niv.echec); return; }
+  final ops = ((P['operateurs'] as List?) ?? const []).cast<Map>();
+  if (P['pret'] != true || ops.isEmpty) { app.toast('Le paiement mobile money arrive bientôt.', Niv.alerte); return; }
+  app.ouvrirFenetre((context) => _FenetrePaiement(achat: achat, operateurs: ops), 'boutique');
+}
+
+class _FenetrePaiement extends StatefulWidget {
+  final Map achat;
+  final List<Map> operateurs;
+  const _FenetrePaiement({required this.achat, required this.operateurs});
+  @override
+  State<_FenetrePaiement> createState() => _FenetrePaiementEtat();
+}
+
+class _FenetrePaiementEtat extends State<_FenetrePaiement> {
+  late final TextEditingController tel = TextEditingController(text: (Stock.lire('kopo-paiement-tel') as String?) ?? '');
+  String op = '';
+  bool envoi = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final o = Stock.lire('kopo-paiement-op');
+    if (o is String && widget.operateurs.any((x) => x['id'] == o)) op = o;
+  }
+
+  @override
+  void dispose() { tel.dispose(); super.dispose(); }
+
+  Future<void> payer() async {
+    if (envoi) return;
+    if (op.isEmpty) { app.toast('Choisis ton opérateur.', Niv.alerte); return; }
+    if (tel.text.trim().isEmpty) { app.toast('Écris ton numéro mobile money.', Niv.alerte); return; }
+    setState(() => envoi = true);
+    try {
+      final r = await Api.post('/paiements', {'objet': widget.achat['objet'], 'choix': widget.achat['choix'], 'telephone': tel.text, 'operateur': op}) as Map;
+      Stock.ecrire('kopo-paiement-tel', tel.text.trim());
+      Stock.ecrire('kopo-paiement-op', op);
+      final red = r['redirection'];
+      if (red is String && red.isNotEmpty) await launchUrl(Uri.parse(red), mode: LaunchMode.externalApplication); // page de l'agrégateur
+      suivrePaiement('${r['id']}', r['message'] as String?);
+    } catch (e) {
+      if (mounted) setState(() => envoi = false);
+      app.toast(messageErreur(e), Niv.echec);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.achat;
+    return Fenetre(titre: 'Payer par mobile money', enfants: [
+      Muet('${a['nom']}', align: TextAlign.center),
+      Text('${App.formatPieces(a['francs'] as num)} FC', textAlign: TextAlign.center, style: K.titre(34)),
+      const Titre3('Opérateur'),
+      Semantics(
+        label: 'Opérateur mobile money',
+        child: GridView.count(
+          crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 3.2,
+          children: [
+            for (final o in widget.operateurs)
+              Semantics(
+                button: true, selected: o['id'] == op,
+                child: GestureDetector(
+                  onTap: () => setState(() => op = '${o['id']}'),
+                  child: Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: o['id'] == op ? const Color(0x24E2B04A) : const Color(0x0AFFFFFF),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: o['id'] == op ? K.brass : K.line),
+                    ),
+                    child: Text('${o['nom']}', style: K.texte(15, couleur: o['id'] == op ? K.brass : K.ink, poids: FontWeight.w600)),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      const Ecart(12),
+      const Muet('Ton numéro mobile money'),
+      const Ecart(4),
+      Champ(tel, indice: '0812345678', max: 20, clavier: TextInputType.phone, onValider: (_) => payer()),
+      const Ecart(8),
+      const Muet('Une demande arrive sur ton téléphone : confirme avec ton code secret mobile money. Masano ne voit jamais ton code.', taille: 12),
+      const Ecart(10),
+      Btn.principal(envoi ? 'Envoi…' : 'Payer ${App.formatPieces(a['francs'] as num)} FC', large: true, onTap: envoi ? null : payer),
+      const Ecart(8),
+      Btn('Retour', large: true, onTap: () => ouvrirRecharger(plusDabord: a['objet'] == 'kopoPlus')),
+    ]);
+  }
+}
+
+/// Suit un paiement (toutes les 3 s, 5 minutes au plus). Fermer la fenêtre n'annule rien : ce qui est payé arrive quand même.
+void suivrePaiement(String id, [String? message]) =>
+    app.ouvrirFenetre((context) => _SuiviPaiement(key: ValueKey('paiement-$id'), id: id, message: message), 'boutique');
+
+class _SuiviPaiement extends StatefulWidget {
+  final String id;
+  final String? message;
+  const _SuiviPaiement({super.key, required this.id, this.message});
+  @override
+  State<_SuiviPaiement> createState() => _SuiviPaiementEtat();
+}
+
+class _SuiviPaiementEtat extends State<_SuiviPaiement> {
+  Timer? t;
+  Map? p;
+  bool fini = false, tropLong = false;
+  final debut = DateTime.now();
+  bool enCours = false;
+
+  @override
+  void initState() {
+    super.initState();
+    t = Timer.periodic(const Duration(seconds: 3), (_) => lire());
+  }
+
+  @override
+  void dispose() { t?.cancel(); super.dispose(); }
+
+  Future<void> lire() async {
+    if (enCours || fini) return;
+    if (DateTime.now().difference(debut) > const Duration(minutes: 5)) { t?.cancel(); if (mounted) setState(() => tropLong = true); return; }
+    enCours = true;
+    try {
+      final r = await Api.get('/paiements/${Uri.encodeComponent(widget.id)}') as Map;
+      if (!mounted || r['statut'] == 'attente') return;
+      t?.cancel();
+      setState(() { p = r; fini = true; });
+      if (r['statut'] == 'paye') {
+        app.toast(texteReussi(r), Niv.succes);
+        app.assurerCompte().then((c) => app.soldeServeur(c?['compte']?['solde'])).catchError((_) => null); // solde et couronne Kopo+
+      }
+    } catch (_) {
+      // réseau : on réessaie au prochain tour
+    } finally { enCours = false; }
+  }
+
+  String texteReussi(Map r) => r['objet'] == 'pieces'
+      ? 'Merci ! +${App.formatPieces((r['detail']?['pieces'] as num?) ?? 0)} pièces sur ton compte.'
+      : 'Merci ! Kopo+ (${r['detail']?['nom'] ?? ''}) est actif. Le micro est à toi.';
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = fini && p?['statut'] == 'paye';
+    final ko = fini && !ok;
+    final texte = ok
+        ? texteReussi(p!)
+        : ko
+            ? (p?['statut'] == 'echoue' ? 'Paiement non abouti${p?['erreur'] != null ? ' : ${p!['erreur']}' : '.'}' : 'Paiement à vérifier : écris-nous, on regarde tout de suite.')
+            : tropLong
+                ? 'Toujours en attente. Si tu as confirmé sur ton téléphone, ce que tu as payé arrivera dans quelques minutes, avec une notification.'
+                : (widget.message ?? 'Confirme le paiement sur ton téléphone avec ton code secret mobile money.');
+    return Fenetre(titre: ok ? 'Paiement réussi' : ko ? 'Paiement non abouti' : 'Paiement en cours', enfants: [
+      if (!fini && !tropLong) const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Center(child: SizedBox(width: 34, height: 34, child: CircularProgressIndicator(strokeWidth: 3, color: K.brass)))),
+      Text(texte, textAlign: TextAlign.center, style: K.texte(16, couleur: ok ? K.good : ko ? K.bad : K.ink, poids: fini ? FontWeight.w600 : FontWeight.w400)),
+      if (!fini) ...[const Ecart(8), const Muet('Cette fenêtre se met à jour toute seule. Tu peux la fermer : ce que tu as payé arrivera sur ton compte, avec une notification.', taille: 12, align: TextAlign.center)],
+      const Ecart(12),
+      if (ko) ...[Btn.principal('Réessayer', large: true, onTap: () => ouvrirRecharger(plusDabord: p?['objet'] == 'kopoPlus')), const Ecart(8)],
+      ok ? Btn.principal('Fermer', large: true, onTap: app.fermerFenetre) : Btn('Fermer', large: true, onTap: app.fermerFenetre),
+    ]);
+  }
 }
 
 /// La fenêtre elle-même (séparée pour les captures d'écran).
@@ -585,7 +763,8 @@ Widget fenetreRecharger(Map R, {VoidCallback? retour, bool plusDabord = false}) 
         button: true,
         label: '${b['nom']} : ${b['pieces']} pièces pour ${b['francs']} francs congolais',
         child: GestureDetector(
-          onTap: () => commander(R, 'le bouquet « ${b['nom']} » (${App.formatPieces(b['pieces'] as num)} pièces, ${App.formatPieces(b['francs'] as num)} FC)'),
+          onTap: () => commander(R, 'le bouquet « ${b['nom']} » (${App.formatPieces(b['pieces'] as num)} pièces, ${App.formatPieces(b['francs'] as num)} FC)',
+              achat: {'objet': 'pieces', 'choix': '${b['id']}', 'nom': '${b['nom']} : ${App.formatPieces(b['pieces'] as num)} pièces', 'francs': b['francs']}),
           child: Stack(clipBehavior: Clip.none, children: [
             carte,
             if (top)
@@ -621,17 +800,20 @@ Widget fenetreRecharger(Map R, {VoidCallback? retour, bool plusDabord = false}) 
     for (final (i, a) in avantages.indexed)
       Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [Ico(i < icones.length ? icones[i] : 'cadeau', taille: 18), const SizedBox(width: 8), Expanded(child: Text(a, style: K.texte(14)))])),
     const Ecart(4),
-    Row(children: [for (final f in formules) carteFormule(f, onTap: () => commander(R, 'Kopo+ ${f['nom']} (${App.formatPieces(f['francs'] as num)} FC)'))]),
+    Row(children: [for (final f in formules) carteFormule(f, onTap: () => commander(R, 'Kopo+ ${f['nom']} (${App.formatPieces(f['francs'] as num)} FC)', achat: {'objet': 'kopoPlus', 'choix': f['id'], 'nom': 'Kopo+ ${f['nom']}', 'francs': f['francs']}))]),
     const Ecart(8),
     const Muet("Kopo+ ne donne jamais d'avantage pour gagner.", taille: 12),
   ];
   final wa = R['whatsapp'] is String && (R['whatsapp'] as String).isNotEmpty;
+  final enLigne = paiementEnLigne(R);
   return Fenetre(titre: 'Recharger', enfants: [
     Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Piece(taille: 26), const SizedBox(width: 8), Text(App.formatPieces((R['solde'] as num?) ?? app.solde), style: K.titre(30))]),
     Muet("Compte ${R['compte'] ?? ''} · ce que tu prends arrive sur ce compte, sur le site comme dans l'appli.", taille: 12, align: TextAlign.center),
     ...(plusDabord ? [...plus, ...pieces] : [...pieces, ...plus]),
     const Ecart(12),
-    Muet(wa
+    Muet(enLigne
+        ? "Touche ton choix et paie par mobile money (M-Pesa, Orange Money, Airtel Money) : tout arrive sur ton compte en quelques secondes, sur le site comme dans l'appli."
+        : wa
         ? "Touche ton choix : WhatsApp s'ouvre avec ta commande toute prête. Tu paies par mobile money (M-Pesa, Orange Money, Airtel Money) et tout arrive sur ton compte."
         : 'Paiement en francs congolais (mobile money : M-Pesa, Orange Money, Airtel Money) : bientôt.', taille: 12),
     const Ecart(10),
