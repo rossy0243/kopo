@@ -198,7 +198,7 @@ class _SautilleState extends State<_Sautille> with SingleTickerProviderStateMixi
   @override
   void dispose() { _a.dispose(); super.dispose(); }
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(animation: _a, builder: (_, c) => Transform.translate(offset: Offset(0, -6 * (1 - (2 * _a.value - 1).abs())), child: c), child: widget.child);
+  Widget build(BuildContext context) => RepaintBoundary(child: AnimatedBuilder(animation: _a, builder: (_, c) => Transform.translate(offset: Offset(0, -6 * (1 - (2 * _a.value - 1).abs())), child: c), child: widget.child));
 }
 
 bool proposerBienvenue7() {

@@ -2636,6 +2636,8 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
   // Joueurs en ligne et salles publiques ouvertes, lus sur le serveur toutes les 8 s.
   const lobbyServeur = { joueurs: 0, salles: [], lu: false };
   async function lireEnLigneServeur() {
+    // Pendant une partie, personne ne voit ce compteur : pas d'appel au serveur toutes les 8 s (comme l'appli).
+    if (document.body.classList.contains('en-jeu')) return;
     try {
       const j = await (await fetch(SERVEUR + '/api/en-ligne')).json();
       lobbyServeur.joueurs = j.joueurs || 0;

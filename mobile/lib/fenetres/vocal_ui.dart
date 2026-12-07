@@ -87,8 +87,7 @@ class BandeauParleurs extends StatelessWidget {
     return LayoutBuilder(builder: (context, c) {
       final max = (c.maxWidth.isFinite ? c.maxWidth : MediaQuery.of(context).size.width) - 32;
       final texte = ids.map(nom).join('  ·  ');
-      final tp = TextPainter(text: TextSpan(text: texte, style: style), textDirection: TextDirection.ltr, maxLines: 1)..layout();
-      final court = tp.width + 40 > max; // pas la place : les initiales
+      final court = largeurTexte(texte, style) + 40 > max; // pas la place : les initiales
       return Center(child: Semantics(
         liveRegion: true,
         label: ids.map(nom).join(', ') + (ids.length > 1 ? ' parlent' : ' parle'),
@@ -122,8 +121,7 @@ class NomOuInitiale extends StatelessWidget {
   const NomOuInitiale(this.nom, {super.key, required this.style});
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        final tp = TextPainter(text: TextSpan(text: nom, style: style), textDirection: TextDirection.ltr, maxLines: 1)..layout();
-        final court = c.maxWidth.isFinite && tp.width > c.maxWidth && c.maxWidth < style.fontSize! * 3.6; // « Ma… » ne dit rien : « M »
+        final court = c.maxWidth.isFinite && c.maxWidth < style.fontSize! * 3.6 && largeurTexte(nom, style) > c.maxWidth; // « Ma… » ne dit rien : « M »
         return Semantics(label: nom, excludeSemantics: true, child: Text(court ? initiale(nom) : nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: style));
       });
 }

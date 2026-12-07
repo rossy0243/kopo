@@ -406,7 +406,7 @@ class _TelMiniState extends State<_TelMini> with SingleTickerProviderStateMixin 
   @override
   void dispose() { _a.dispose(); super.dispose(); }
   @override
-  Widget build(BuildContext context) => SizedBox(
+  Widget build(BuildContext context) => RepaintBoundary(child: SizedBox(
         width: 22, height: 22,
         child: AnimatedBuilder(
           animation: _a,
@@ -426,7 +426,7 @@ class _TelMiniState extends State<_TelMini> with SingleTickerProviderStateMixin 
             ),
           ),
         ),
-      );
+      ));
 }
 
 // ---------------------------------------------------------------- les sièges
@@ -613,7 +613,7 @@ class _BattementState extends State<_Battement> with SingleTickerProviderStateMi
   @override
   Widget build(BuildContext context) {
     if (!widget.actif) return widget.child;
-    return AnimatedBuilder(
+    return RepaintBoundary(child: AnimatedBuilder(
       animation: _a,
       builder: (_, child) {
         final f = math.sin(_a.value * math.pi); // 0 → 1 (à 50 %) → 0
@@ -623,7 +623,7 @@ class _BattementState extends State<_Battement> with SingleTickerProviderStateMi
         );
       },
       child: widget.child,
-    );
+    ));
   }
 }
 
@@ -961,14 +961,14 @@ class _RoueSensState extends State<_RoueSens> with SingleTickerProviderStateMixi
     const deux = '<g>$fleche</g><g transform="rotate(180 50 50)">$fleche</g>';
     final svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${widget.horaire ? deux : '<g transform="scale(-1 1) translate(-100 0)">$deux</g>'}</svg>';
     return IgnorePointer(
-      child: Opacity(
+      child: RepaintBoundary(child: Opacity(
         opacity: .55,
         child: AnimatedBuilder(
           animation: _a,
           builder: (_, child) => Transform.rotate(angle: _a.value * 2 * math.pi * (widget.horaire ? 1 : -1), child: child),
           child: SvgPicture.string(svg, width: widget.taille, height: widget.taille),
         ),
-      ),
+      )),
     );
   }
 }
@@ -1013,7 +1013,8 @@ class _HorlogeState extends State<Horloge> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     _relancer();
-    return widget.builder(context);
+    // Redessinée à chaque image pendant un chrono : isolée, pour ne pas faire redessiner toute la table avec elle.
+    return RepaintBoundary(child: widget.builder(context));
   }
 }
 
@@ -1332,9 +1333,10 @@ class _GrosBoutonState extends State<_GrosBouton> with SingleTickerProviderState
           child: child,
         );
       },
-      child: bouton,
+      child: RepaintBoundary(child: bouton),
     );
-    return Opacity(opacity: r.onTap == null ? .35 : 1, child: r.contester ? bouton : anime);
+    // Le halo qui bat se redessine à chaque image : isolé du reste de l'écran.
+    return Opacity(opacity: r.onTap == null ? .35 : 1, child: r.contester ? bouton : RepaintBoundary(child: anime));
   }
 }
 
