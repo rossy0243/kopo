@@ -48,6 +48,21 @@ class K {
       );
 }
 
+/// Largeur d'un texte sur une ligne. Le TextPainter garde de la mémoire du moteur de rendu (hors de la mémoire Dart) :
+/// il doit être libéré (dispose) tout de suite. Oublié, il s'accumulait à chaque image des sièges : l'appli ralentissait
+/// au fil des parties puis Android la fermait. Les largeurs déjà mesurées sont gardées (les pseudos changent peu).
+final _largeurs = <(String, TextStyle, double), double>{};
+double largeurTexte(String texte, TextStyle style, [double echelle = 1]) {
+  final cle = (texte, style, echelle);
+  final connue = _largeurs[cle];
+  if (connue != null) return connue;
+  final tp = TextPainter(text: TextSpan(text: texte, style: style), textDirection: TextDirection.ltr, maxLines: 1, textScaler: TextScaler.linear(echelle))..layout();
+  final l = tp.width;
+  tp.dispose();
+  if (_largeurs.length > 300) _largeurs.clear();
+  return _largeurs[cle] = l;
+}
+
 /// Icône du site (symboles « i-… », trait laiton).
 class Ico extends StatelessWidget {
   final String nom;

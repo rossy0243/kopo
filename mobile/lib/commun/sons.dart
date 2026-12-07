@@ -38,7 +38,9 @@ class Sons {
     if (!effets || !noms.contains(nom)) return;
     final fichier = (nom == 'qualifie' || nom == 'elimine') && moi ? '${nom}_moi' : nom;
     void go() {
-      try { _lecteur().play(AssetSource('sons/$fichier.wav'), mode: PlayerMode.lowLatency).catchError((_) {}); } catch (_) {}
+      // stop() d'abord : en mode « faible latence » (Android), un lecteur qui a déjà joué reste marqué « en lecture »
+      // (pas de signal de fin) et ignorait sinon le son suivant.
+      try { final p = _lecteur(); p.stop().catchError((_) {}).then((_) => p.play(AssetSource('sons/$fichier.wav'), mode: PlayerMode.lowLatency)).catchError((_) {}); } catch (_) {}
     }
     if (delai > 0) { Timer(Duration(milliseconds: delai), go); } else { go(); }
   }

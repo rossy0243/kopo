@@ -467,7 +467,8 @@ class CalqueEffets extends StatelessWidget {
           continue;
         }
         final k = app.clesSieges[e.joueur];
-        final box = k?.currentContext?.findRenderObject() as RenderBox?;
+        RenderBox? box;
+        try { box = k?.currentContext?.findRenderObject() as RenderBox?; } catch (_) {} // siège en train de quitter l'écran
         if (box == null || !box.attached) continue;
         final moiBox = context.findRenderObject() as RenderBox?;
         final ref = moiBox ?? racine;
