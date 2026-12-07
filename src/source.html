@@ -9074,6 +9074,9 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     document.head.append(s);
   } else lobby.demarrer();
   const codeLien = location.hash.slice(1).toUpperCase();
+  // Une place gardée en mode relais (« hote » / « joueur ») ne mène à rien quand les parties tournent sur le serveur :
+  // la reprendre bloquait l'appareil sur « Connexion… » à chaque ouverture du site. On l'oublie.
+  if (session && MODE_SERVEUR && session.role !== 'serveur') { stock.effacer(cleSession); session = null; }
   if (session && (!/^[A-Z]{4}$/.test(codeLien) || codeLien === session.code)) {
     if (session.role === 'serveur' && MODE_SERVEUR) entrerServeur(session.nom, { reconnexion: session.jetonReco, code: session.code, taille: session.taille });
     else if (session.role === 'serveur') { stock.effacer(cleSession); session = null; afficherAccueil(); }
