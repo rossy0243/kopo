@@ -242,9 +242,11 @@ Widget fenetreAbonnement(Map A, {bool annonce = false}) {
       // (règles de paiement de Google Play et de l'App Store). On dit seulement à qui le micro est réservé.
       if (!actif) ...[const Ecart(10), const Muet("Réservé aux membres Kopo+. Kopo+ ne donne jamais d'avantage pour gagner.", taille: 12)],
     ] else ...[
-    Row(children: [for (final f in formules) carteFormule(f, onTap: () => commander(A, 'Kopo+ ${f['nom']} (${App.formatPieces(f['francs'] as num)} FC)'))]),
+    Row(children: [for (final f in formules) carteFormule(f, onTap: () => commander(A, 'Kopo+ ${f['nom']} (${App.formatPieces(f['francs'] as num)} FC)', achat: {'objet': 'kopoPlus', 'choix': f['id'], 'nom': 'Kopo+ ${f['nom']}', 'francs': f['francs']}))]),
     const Ecart(10),
-    Muet(A['whatsapp'] is String && (A['whatsapp'] as String).isNotEmpty
+    Muet(A['paiement'] == true
+        ? "Touche une formule et paie par mobile money (M-Pesa, Orange Money, Airtel Money) : Kopo+ s'active tout seul. Kopo+ ne donne jamais d'avantage pour gagner."
+        : A['whatsapp'] is String && (A['whatsapp'] as String).isNotEmpty
         ? "Touche une formule : WhatsApp s'ouvre avec ta commande, tu paies par mobile money (M-Pesa, Orange Money, Airtel Money). Kopo+ ne donne jamais d'avantage pour gagner."
         : "Paiement en francs congolais (mobile money : M-Pesa, Orange Money, Airtel Money) : bientôt. Kopo+ ne donne jamais d'avantage pour gagner.", taille: 12),
     ],

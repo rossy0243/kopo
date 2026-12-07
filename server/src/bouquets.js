@@ -57,10 +57,11 @@ function creerBouquets(base_, reglages, comptes) {
   const reglage = () => { const r = reglages.get('bouquets'); return r && Array.isArray(r.bouquets) && r.bouquets.length ? r : { bouquets: BOUQUETS_DEFAUT }; };
   const liste = () => detailler(reglage().bouquets);
 
-  return {
+  const api = {
     liste,
-    // Pour le joueur. `paiement` : faux tant que le mobile money n'est pas branché (les prix sont affichés, rien ne se paie).
-    pourJoueur: () => ({ paiement: false, taux: { piecesPour500FC: 200 }, bouquets: liste() }),
+    paiementPret: () => false, // vrai quand un agrégateur est branché (index.js, paiements.js)
+    // Pour le joueur. `paiement` : vrai quand l'agrégateur de paiement est branché (sinon WhatsApp ou « Bientôt »).
+    pourJoueur: () => ({ paiement: api.paiementPret(), taux: { piecesPour500FC: 200 }, bouquets: liste() }),
 
     // Tableau de bord : un bouquet livré à un joueur (paiement reçu à la main). Pièces au registre (motif « achat_pieces »)
     // et une notification au joueur, dans la même transaction.
@@ -74,22 +75,27 @@ function creerBouquets(base_, reglages, comptes) {
         : await base_.query('SELECT id, pseudo, numero, statut FROM comptes WHERE id = $1', [t])).rows[0];
       if (!c) throw erreur('Joueur introuvable. Écris Pseudo#1234.', 404);
       if (c.statut !== 'actif') throw erreur('Ce compte n\'est pas actif.');
-      const solde = await base_.transaction(async (q) => {
-        const s = await comptes.mouvement(q, c.id, b.pieces, 'achat_pieces', `bouquet:${b.id}:${b.francs}FC:${msg}`.slice(0, 200), true);
-        await q.query("INSERT INTO notifications (compte_id, type, texte, donnees) VALUES ($1, 'cadeau', $2, $3)",
-          [c.id, `Merci ! Ton bouquet « ${b.nom} » est arrivé : +${b.pieces} pièces.`, JSON.stringify({ bouquet: b.id, pieces: b.pieces, francs: b.francs })]);
-        return s;
-      });
+      const solde = await base_.transaction((q) => api.crediter(q, c.id, b, msg, true));
       return { ok: true, solde, joueur: { id: c.id, nom: `${c.pseudo}#${c.numero}` }, bouquet: b };
+    },
+
+    // Livraison d'un bouquet dans une transaction ouverte (livraison à la main ou paiement confirmé par l'agrégateur) :
+    // pièces au registre (motif « achat_pieces », francs dans la référence pour les revenus) et notification au joueur.
+    async crediter(q, compteId, b, ref, parAdmin = false) {
+      const s = await comptes.mouvement(q, compteId, b.pieces, 'achat_pieces', `bouquet:${b.id}:${b.francs}FC:${ref}`.slice(0, 200), parAdmin);
+      await q.query("INSERT INTO notifications (compte_id, type, texte, donnees) VALUES ($1, 'cadeau', $2, $3)",
+        [compteId, `Merci ! Ton bouquet « ${b.nom} » est arrivé : +${b.pieces} pièces.`, JSON.stringify({ bouquet: b.id, pieces: b.pieces, francs: b.francs })]);
+      return s;
     },
 
     // Tableau de bord : les bouquets et les dernières livraisons.
     async resumeAdmin() {
       const livraisons = (await base_.query(`SELECT r.id::int AS id, r.montant::int AS pieces, r.ref, r.cree_le, c.id AS compte, c.pseudo, c.numero
         FROM registre_pieces r JOIN comptes c ON c.id = r.compte_id WHERE r.motif = 'achat_pieces' ORDER BY r.id DESC LIMIT 30`)).rows;
-      return { bouquets: liste(), paiement: false, livraisons };
+      return { bouquets: liste(), paiement: api.paiementPret(), livraisons };
     },
   };
+  return api;
 }
 
 module.exports = { creerBouquets, verifierReglage, detailler, BOUQUETS_DEFAUT, FC_PAR_PIECE, FRANCS_MAX };

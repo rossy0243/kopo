@@ -45,6 +45,16 @@ services:
         sync: false
       - key: SUPABASE_ANON_KEY     # clé publique « anon » de Supabase, donnée aux applis pour la connexion Google
         sync: false
+      - key: PAIEMENT_FOURNISSEUR  # agrégateur de paiement (mobile money, site et APK seulement) : saspay. Vide = WhatsApp ou « Bientôt »
+        sync: false
+      - key: SASPAY_CLE_API        # SasPay → Développeurs → clé secrète : sk_test_… (essais) puis sk_live_… (vrai argent)
+        sync: false
+      - key: SASPAY_ENVIRONNEMENT  # sandbox (essais) ou live (vrai argent) : c'est l'adresse qui décide, pas la clé
+        value: sandbox
+      - key: SASPAY_SECRET_WEBHOOK # secret de signature du webhook (SasPay → Webhooks, montré une seule fois)
+        sync: false
+      - key: PAIEMENT_URL_SERVEUR  # adresse publique du serveur (pour l'adresse du webhook affichée dans le tableau de bord)
+        value: https://kopo-serveur.onrender.com
       - key: SUPPORT_URL           # page ou adresse de contact affichée dans l'appli
         value: mailto:contact@masano.online
       - key: ORIGINES              # pages autorisées à appeler le serveur

@@ -242,8 +242,8 @@ async function bouquetsAdmin() {
   const B = await api('/bouquets');
   $('#bouquets').innerHTML = `<div class="carte"><table><tr><th>Bouquet</th><th class="n">Prix</th><th class="n">Pièces</th><th class="n">dont bonus</th></tr>
       ${B.bouquets.map((b) => `<tr><td>${esc(b.nom)}</td><td class="n">${nb(b.francs)} FC</td><td class="n">${nb(b.pieces)}</td><td class="n">${b.bonus ? `+${nb(b.bonus)} <span class="muted">(${b.bonusPct} %)</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')}</table>
-      <p class="muted" style="margin:8px 0 0">Même taux que les stickers : 200 pièces ≈ 500 FC. Plus le bouquet est gros, plus le bonus monte. Les joueurs voient ces bouquets dans « Acheter des pièces » ; le paiement mobile money n'est pas encore branché (« Bientôt »).</p></div>
-    <div class="carte"><b>Livrer un bouquet</b> <span class="muted">(paiement mobile money reçu à la main)</span>
+      <p class="muted" style="margin:8px 0 0">Même taux que les stickers : 200 pièces ≈ 500 FC. Plus le bouquet est gros, plus le bonus monte. Les joueurs voient ces bouquets dans « Recharger ».</p></div>
+    <div class="carte"><b>Livrer un bouquet</b> <span class="muted">(paiement reçu à la main, hors du site)</span>
       <div class="ligne"><input id="bqJoueur" data-joueurs autocomplete="off" placeholder="Pseudo#1234" style="width:180px"><select id="bqQuoi">${B.bouquets.map((b) => `<option value="${b.id}">${esc(b.nom)} · ${nb(b.francs)} FC → ${nb(b.pieces)} pièces</option>`).join('')}</select>
         <input id="bqRef" placeholder="Référence (ex. n° de transaction)" style="flex:1;min-width:200px"><button class="btn principal" id="bqLivrer">Livrer</button></div>
       <p class="muted" style="margin:6px 0 0">Le joueur reçoit les pièces et une notification « Merci ! Ton bouquet est arrivé ». Noté au Journal.</p></div>
@@ -255,6 +255,27 @@ async function bouquetsAdmin() {
     if (!confirm(`Livrer le bouquet « ${b.nom} » (${nb(b.pieces)} pièces) à ${j} ? Fais-le seulement si le paiement de ${nb(b.francs)} FC est bien reçu.`)) return;
     try { const r = await api('/bouquets/livrer', { methode: 'POST', corps: { joueur: j, bouquet: b.id, message: $('#bqRef').value } }); message(`${nb(r.bouquet.pieces)} pièces livrées à ${r.joueur.nom}.`); aller('ventes'); } catch (e) { message(e.message); }
   };
+}
+// Paiements en ligne (agrégateur mobile money, paiements.js) : l'agrégateur branché, les commandes et leur état.
+// Livrées toutes seules quand l'agrégateur confirme ; « Revérifier » repose la question à l'agrégateur.
+const STATUTS_PAIEMENT = { attente: ['En attente', 'muted'], paye: ['Payé, livré', 'ok'], echoue: ['Échoué', 'muted'], expire: ['Expiré', 'muted'], ecart: ['Montant trop bas : rien livré', 'ko'] };
+async function paiementsAdmin() {
+  const P = await api('/paiements');
+  const t = Object.fromEntries((P.totaux || []).map((x) => [x.statut, x]));
+  const ops = { mpesa: 'M-Pesa', orange: 'Orange Money', airtel: 'Airtel Money', afrimoney: 'Afrimoney' };
+  $('#paiementsEnLigne').innerHTML = `<div class="carte">${P.pret
+      ? `<div class="ligne"><span>Agrégateur branché : <b>${esc(P.fournisseur)}</b></span><span class="muted">·</span><span><b>${nb((t.paye || {}).francs || 0)} FC</b> payés en ligne sur 30 jours (${nb((t.paye || {}).n || 0)})</span>${(t.ecart || {}).n ? `<span class="muted">·</span><span class="ko"><b>${nb(t.ecart.n)}</b> à regarder</span>` : ''}</div>
+        <p class="muted" style="margin:6px 0 0">Adresse à donner à l'agrégateur pour ses messages (callback / webhook) : <code>${esc(P.notification || 'mets PAIEMENT_URL_SERVEUR dans Render')}</code></p>`
+      : '<p class="muted" style="margin:0">Aucun agrégateur branché (variable PAIEMENT_FOURNISSEUR absente dans Render). Les joueurs commandent par WhatsApp, ou voient « Bientôt ».</p>'}</div>
+    ${P.commandes.length ? `<div class="carte"><table><tr><th>Date</th><th>Joueur</th><th>Achat</th><th class="n">Prix</th><th>Mobile money</th><th>État</th><th></th></tr>
+      ${lignes('paiementsListe', P.commandes, (c) => { const [txt, cls] = STATUTS_PAIEMENT[c.statut] || [c.statut, 'muted']; return `<tr><td>${dateKin(c.cree_le)}</td><td>${esc(c.pseudo)}#${esc(c.numero)}</td>
+        <td>${c.objet === 'pieces' ? `${nb(c.detail.pieces)} pièces` : `Kopo+ ${esc(c.detail.nom)}`}</td><td class="n">${nb(c.francs)} FC</td>
+        <td>${esc(ops[c.operateur] || c.operateur || '')} ${c.telephone ? esc(c.telephone) : ''}<br><span class="muted">${esc(c.ref_fournisseur || c.id)}</span></td>
+        <td class="${cls}">${esc(txt)}${c.erreur ? `<br><span class="muted">${esc(c.erreur)}</span>` : ''}</td>
+        <td>${['attente', 'expire'].includes(c.statut) ? `<button class="btn" data-reverifier="${esc(c.id)}">Revérifier</button>` : ''}</td></tr>`; }, { par: 10, colonnes: 7 })}</table></div>` : ''}`;
+  document.querySelectorAll('[data-reverifier]').forEach((b) => { b.onclick = async () => {
+    try { const r = await api(`/paiements/${encodeURIComponent(b.dataset.reverifier)}/verifier`, { methode: 'POST' }); message(`État : ${(STATUTS_PAIEMENT[r.statut] || [r.statut])[0]}.`); aller('ventes'); } catch (e) { message(e.message); }
+  }; });
 }
 // Abonnement Kopo+ (micro en salle, couronne dorée) : prix, abonnés, et un abonnement activé à la main (paiement reçu).
 async function abonnementsAdmin() {
@@ -942,9 +963,11 @@ afficher.tableau = async function tableau() {
 // Ventes et paiements : bouquets livrés à la main et abonnements Kopo+ (sortis de l'onglet Pièces).
 afficher.ventes = async function ventes() {
   $('#contenu').innerHTML = `<h2>Ventes et paiements</h2>
-    <p class="muted">Le paiement mobile money n'est pas encore branché : tu livres ici ce que le joueur a payé. Les prix se changent dans Réglages du jeu, onglet « Ventes ».</p>
+    <p class="muted">Les prix se changent dans Réglages du jeu, onglet « Ventes ». Un paiement reçu hors du site (WhatsApp, à la main) se livre ici, plus bas.</p>
+    <h3>Paiements en ligne (mobile money)</h3><div id="paiementsEnLigne"><p class="muted">Chargement…</p></div>
     <h3>Bouquets de pièces</h3><div id="bouquets"><p class="muted">Chargement…</p></div>
     <h3>Abonnements Kopo+ (micro)</h3><div id="abonnements"><p class="muted">Chargement…</p></div>`;
+  await paiementsAdmin();
   await bouquetsAdmin();
   await abonnementsAdmin();
 };

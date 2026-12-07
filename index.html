@@ -984,6 +984,17 @@ body.en-jeu #filChat { display: flex; }
 .recharger h3 .plus-ico { width: 16px; height: 16px; vertical-align: -2px; }
 .recharger .rc-comment { display: block; margin-top: 12px; }
 .recharger .ab-formules { margin-top: 12px; }
+/* Paiement mobile money (07/12, SasPay) : site et APK du site seulement. */
+.paiement .pm-quoi { text-align: center; margin: 0; color: var(--muted); }
+.paiement .pm-prix { text-align: center; font-family: var(--display); font-size: 34px; color: var(--brass); margin-bottom: 6px; }
+.pm-ops { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 6px 0 12px; }
+.pm-op { padding: 12px 8px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.04); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.pm-op[aria-pressed="true"] { border-color: var(--brass); background: rgba(226,176,74,.14); color: var(--brass); }
+.pm-etat { text-align: center; font-size: 16px; margin: 10px 0; }
+.pm-etat.ok { color: var(--good); font-weight: 600; } .pm-etat.ko { color: var(--bad); font-weight: 600; }
+.pm-attente { width: 38px; height: 38px; margin: 8px auto 0; border: 3px solid var(--line); border-top-color: var(--brass); border-radius: 50%; animation: pm-tourne 1s linear infinite; }
+@keyframes pm-tourne { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pm-attente { animation: none; } }
 .boutique .st-tete-pack { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0 4px; }
 .boutique button.st-case { color: inherit; font: inherit; }
 .fenetre[data-type="boutique"] .st-prix { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; }
@@ -8323,7 +8334,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = 'fb0a63e3d104'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = '677e6c1b99f8'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -8364,10 +8375,12 @@ svg .vb { transform-box: view-box; }
   }
   // Notification push touchée, jeu fermé (?ouvrir=amis ou ?ouvrir=match) : la fenêtre s'ouvre une fois l'accueil prêt.
   let ouvrirDemande = new URLSearchParams(location.search).get('ouvrir');
+  // Retour de la page de paiement de l'agrégateur (?ouvrir=recharger&paiement=p_…) : on suit ce paiement.
+  let paiementRetour = /^p_[A-Za-z0-9]{6,20}$/.test(new URLSearchParams(location.search).get('paiement') || '') ? new URLSearchParams(location.search).get('paiement') : null;
   if (ouvrirDemande) {
     const fl = new URLSearchParams(location.search).get('fleuve');
     if (ouvrirDemande === 'fleuve' && fl) ouvrirDemande += '&fleuve=' + encodeURIComponent(fl);
-    const q = new URLSearchParams(location.search); q.delete('ouvrir'); q.delete('fleuve');
+    const q = new URLSearchParams(location.search); q.delete('ouvrir'); q.delete('fleuve'); q.delete('paiement');
     history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
   }
   function enregistrerPrefs() { stock.ecrire('kopo-prefs', prefs); appliquerPrefs(); }
@@ -10534,10 +10547,10 @@ svg .vb { transform-box: view-box; }
       b.append(el('div', 'nom', f.nom), el('div', 'px', formatPieces(f.francs) + ' FC'));
       if (f.note) b.append(el('span', 'ruban', f.note));
       b.setAttribute('aria-label', `Kopo+ ${f.nom} : ${f.francs} francs congolais`);
-      b.onclick = () => commander(A, `Kopo+ ${f.nom} (${formatPieces(f.francs)} FC)`);
+      b.onclick = () => commander(A, `Kopo+ ${f.nom} (${formatPieces(f.francs)} FC)`, { objet: 'kopoPlus', choix: f.id, nom: `Kopo+ ${f.nom}`, francs: f.francs });
       l.append(b);
     }
-    z.append(l, el('small', 'muted', (A.whatsapp ? 'Touche une formule : WhatsApp s\'ouvre avec ta commande, tu paies par mobile money (M-Pesa, Orange Money, Airtel Money).' : 'Paiement en francs congolais (mobile money : M-Pesa, Orange Money, Airtel Money) : bientôt.') + ' Kopo+ ne donne jamais d\'avantage pour gagner.'));
+    z.append(l, el('small', 'muted', (A.paiement ? 'Touche une formule et paie par mobile money (M-Pesa, Orange Money, Airtel Money) : Kopo+ s\'active tout seul.' : A.whatsapp ? 'Touche une formule : WhatsApp s\'ouvre avec ta commande, tu paies par mobile money (M-Pesa, Orange Money, Airtel Money).' : 'Paiement en francs congolais (mobile money : M-Pesa, Orange Money, Airtel Money) : bientôt.') + ' Kopo+ ne donne jamais d\'avantage pour gagner.'));
     const ret = el('button', (E && E.possible) ? 'btn large' : 'btn principal large', annonce ? 'Plus tard' : 'Fermer'); ret.onclick = fermerFenetre;
     ouvrirFenetre([el('h2', null, A.actif ? 'Ton abonnement' : annonce ? 'Nouveau : le micro en partie' : 'Le micro en partie'), z, ret], 'boutique');
     if (annonce) $('fenetre').dataset.annonce = 'micro'; // reste ouverte quand un joueur arrive au salon
@@ -13036,10 +13049,82 @@ svg .vb { transform-box: view-box; }
   // Tant que le mobile money n'est pas branché : si le tableau de bord donne un numéro WhatsApp (Réglages > Ventes),
   // toucher un choix ouvre WhatsApp avec la commande toute prête (et le Pseudo#1234) ; l'admin encaisse et livre.
   // Sans numéro : « Bientôt ». Ce qui est acheté arrive sur le compte : site et appli.
+  // Paiement en ligne (07/12, agrégateur SasPay) : quand le serveur dit `paiement` (agrégateur branché), toucher un choix
+  // ouvre la fenêtre « Payer par mobile money » (opérateur + numéro), au lieu de WhatsApp. La demande part sur le téléphone
+  // du joueur, qui confirme avec son code secret ; la fenêtre suit le paiement et les pièces ou Kopo+ arrivent tout seuls.
   const texteCommande = (compte, quoi) => `Bonjour Masano ! Je veux ${quoi} pour mon compte ${compte}. Comment je paie par mobile money ?`;
-  function commander(R, quoi) {
+  const paiementEnLigne = (R) => !!(R && (R.paiement || (R.pieces && R.pieces.paiement) || (R.kopoPlus && R.kopoPlus.paiement)));
+  function commander(R, quoi, achat) {
+    if (achat && paiementEnLigne(R)) return ouvrirPaiement(achat);
     if (!R || !R.whatsapp) return toast('Le paiement mobile money arrive bientôt.', 'alerte');
     window.open('https://wa.me/' + R.whatsapp + '?text=' + encodeURIComponent(texteCommande(R.compte, quoi)), '_blank', 'noopener');
+  }
+  // achat : { objet: 'pieces' | 'kopoPlus', choix, nom, francs }. Le prix affiché vient du serveur, qui le refixe à la commande.
+  async function ouvrirPaiement(achat) {
+    let P;
+    try { P = await apiJoueur('/paiements'); } catch (e) { toast(e.message, 'echec'); return; }
+    if (!P.pret || !P.operateurs.length) return toast('Le paiement mobile money arrive bientôt.', 'alerte');
+    const z = el('div', 'paiement');
+    z.append(el('p', 'pm-quoi', achat.nom), el('div', 'pm-prix', formatPieces(achat.francs) + ' FC'));
+    let op = stock.lire('kopo-paiement-op') || '';
+    if (!P.operateurs.some((o) => o.id === op)) op = '';
+    const ops = el('div', 'pm-ops');
+    ops.setAttribute('role', 'group'); ops.setAttribute('aria-label', 'Opérateur mobile money');
+    for (const o of P.operateurs) {
+      const b = el('button', 'pm-op', o.nom); b.type = 'button'; b.setAttribute('aria-pressed', String(o.id === op));
+      b.onclick = () => { op = o.id; ops.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); };
+      ops.append(b);
+    }
+    const tel = el('input', 'texte'); tel.type = 'tel'; tel.inputMode = 'tel'; tel.autocomplete = 'tel'; tel.placeholder = '0812345678'; tel.value = stock.lire('kopo-paiement-tel') || '';
+    const lab = el('label', 'champ', 'Ton numéro mobile money'); lab.append(tel);
+    const payer = el('button', 'btn principal large', `Payer ${formatPieces(achat.francs)} FC`);
+    payer.onclick = async () => {
+      if (!op) return toast('Choisis ton opérateur.', 'alerte');
+      if (!tel.value.trim()) { tel.focus(); return toast('Écris ton numéro mobile money.', 'alerte'); }
+      payer.disabled = true;
+      try {
+        const r = await apiJoueur('/paiements', 'POST', { objet: achat.objet, choix: achat.choix, telephone: tel.value, operateur: op });
+        stock.ecrire('kopo-paiement-tel', tel.value.trim()); stock.ecrire('kopo-paiement-op', op);
+        if (r.redirection) { location.href = r.redirection; return; } // page de l'agrégateur, qui ramène sur ?ouvrir=recharger&paiement=…
+        suivrePaiement(r.id, r.message);
+      } catch (e) { payer.disabled = false; toast(e.message, 'echec'); }
+    };
+    const ret = el('button', 'btn large', 'Retour'); ret.onclick = () => ouvrirRecharger(null, achat.objet === 'kopoPlus' ? 'plus' : 'pieces');
+    ouvrirFenetre([el('h2', null, 'Payer par mobile money'), z, el('h3', null, 'Opérateur'), ops, lab, payer,
+      el('small', 'muted', 'Une demande arrive sur ton téléphone : confirme avec ton code secret mobile money. Masano ne voit jamais ton code.'), ret], 'boutique');
+  }
+  // Suit un paiement (toutes les 3 s, 5 minutes au plus). Fermer la fenêtre n'annule rien : ce qui est payé arrive quand même.
+  async function suivrePaiement(id, message) {
+    const etat = el('p', 'pm-etat', message || 'Confirme le paiement sur ton téléphone avec ton code secret mobile money.');
+    const roue = el('div', 'pm-attente');
+    const f = el('button', 'btn large', 'Fermer'); f.onclick = fermerFenetre;
+    const titre = el('h2', null, 'Paiement en cours'), note = el('small', 'muted', 'Cette fenêtre se met à jour toute seule. Tu peux la fermer : ce que tu as payé arrivera sur ton compte, avec une notification.');
+    ouvrirFenetre([titre, roue, etat, note, f], 'boutique');
+    const debut = Date.now();
+    while (Date.now() - debut < 5 * 60e3) {
+      await new Promise((ok) => setTimeout(ok, 3000));
+      if (!etat.isConnected) return; // fenêtre fermée
+      let p;
+      try { p = await apiJoueur('/paiements/' + encodeURIComponent(id)); } catch (e) { continue; }
+      if (p.statut === 'attente') continue;
+      roue.remove(); note.remove();
+      if (p.statut === 'paye') {
+        etat.className = 'pm-etat ok'; titre.textContent = 'Paiement réussi';
+        etat.textContent = p.objet === 'pieces' ? `Merci ! +${formatPieces(p.detail.pieces)} pièces sur ton compte.` : `Merci ! Kopo+ (${p.detail.nom}) est actif. Le micro est à toi.`;
+        f.className = 'btn principal large';
+        toast(etat.textContent, 'succes');
+        apiJoueur('/pieces').then((x) => soldeServeur(x.solde)).catch(() => {});
+        if (p.objet === 'kopoPlus') apiJoueur('/abonnement').then((A) => { const x = compteLocal(); if (x && x.compte) { x.compte.kopoPlus = !!A.actif; stock.ecrire('kopo-compte-serveur', x); } }).catch(() => {}); // couronne au prochain affichage du profil
+      } else {
+        etat.className = 'pm-etat ko'; titre.textContent = 'Paiement non abouti';
+        etat.textContent = p.statut === 'echoue' ? `Paiement non abouti${p.erreur ? ' : ' + p.erreur : '.'}` : 'Paiement à vérifier : écris-nous, on regarde tout de suite.';
+        const re = el('button', 'btn principal large', 'Réessayer'); re.onclick = () => ouvrirRecharger(null, p.objet === 'kopoPlus' ? 'plus' : 'pieces');
+        f.before(re);
+      }
+      return;
+    }
+    roue.remove();
+    etat.textContent = 'Toujours en attente. Si tu as confirmé sur ton téléphone, ce que tu as payé arrivera dans quelques minutes, avec une notification.';
   }
   const lienRecharger = () => LIEN_SITE() + 'recharger/';
   async function ouvrirRecharger(retour, enPremier) {
@@ -13066,7 +13151,7 @@ svg .vb { transform-box: view-box; }
       r.append(tas, mil, px);
       if (b === meilleur && b.bonus) r.append(el('span', 'ruban', `Le plus avantageux · +${b.bonusPct} %`));
       r.setAttribute('aria-label', `${b.nom} : ${b.pieces} pièces pour ${b.francs} francs congolais`);
-      r.onclick = () => commander(R, `le bouquet « ${b.nom} » (${formatPieces(b.pieces)} pièces, ${formatPieces(b.francs)} FC)`);
+      r.onclick = () => commander(R, `le bouquet « ${b.nom} » (${formatPieces(b.pieces)} pièces, ${formatPieces(b.francs)} FC)`, { objet: 'pieces', choix: String(b.id), nom: `${b.nom} : ${formatPieces(b.pieces)} pièces`, francs: b.francs });
       l.append(r);
     });
     P.append(l);
@@ -13083,12 +13168,14 @@ svg .vb { transform-box: view-box; }
       b.append(el('div', 'nom', f.nom), el('div', 'px', formatPieces(f.francs) + ' FC'));
       if (f.note) b.append(el('span', 'ruban', f.note));
       b.setAttribute('aria-label', `Kopo+ ${f.nom} : ${f.francs} francs congolais`);
-      b.onclick = () => commander(R, `Kopo+ ${f.nom} (${formatPieces(f.francs)} FC)`);
+      b.onclick = () => commander(R, `Kopo+ ${f.nom} (${formatPieces(f.francs)} FC)`, { objet: 'kopoPlus', choix: f.id, nom: `Kopo+ ${f.nom}`, francs: f.francs });
       lf.append(b);
     }
     K.append(ul, lf, el('small', 'muted', 'Kopo+ ne donne jamais d\'avantage pour gagner.'));
     z.append(...(enPremier === 'plus' ? [K, P] : [P, K]));
-    z.append(el('small', 'muted rc-comment', R.whatsapp
+    z.append(el('small', 'muted rc-comment', paiementEnLigne(R)
+      ? 'Touche ton choix et paie par mobile money (M-Pesa, Orange Money, Airtel Money) : tout arrive sur ton compte en quelques secondes, sur le site comme dans l\'appli.'
+      : R.whatsapp
       ? 'Touche ton choix : WhatsApp s\'ouvre avec ta commande toute prête. Tu paies par mobile money (M-Pesa, Orange Money, Airtel Money) et tout arrive sur ton compte.'
       : 'Paiement en francs congolais (mobile money : M-Pesa, Orange Money, Airtel Money) : bientôt.'));
     const pt = el('button', 'btn large btn-whatsapp'); pt.append(icone('i-partager'), 'Partager cette page');
@@ -14828,7 +14915,7 @@ svg .vb { transform-box: view-box; }
       fermerFenetre(); $('codeRejoindre').value = code; $('voileRejoindre').hidden = false;
     } else if (o === 'amis' && $('ecranAccueil').hidden === false) { majPastilleAmis(); ouvrirAmis(); }
     else if (o === 'match' && $('ecranAccueil').hidden === false) ouvrirMatchJour();
-    else if (o === 'recharger' && $('ecranAccueil').hidden === false) ouvrirRecharger();
+    else if (o === 'recharger' && $('ecranAccueil').hidden === false) { if (paiementRetour && compteLocal()) { suivrePaiement(paiementRetour); paiementRetour = null; } else ouvrirRecharger(); }
     else if (o === 'fleuve' && $('ecranAccueil').hidden === false) ouvrirFleuve(FLEUVES[u.searchParams.get('fleuve')] ? u.searchParams.get('fleuve') : undefined);
   }
   if (PUSH_POSSIBLE) navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data && ev.data.masano === 'ouvrir') ouvrirDepuisNotification(ev.data.url); });
