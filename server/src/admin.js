@@ -78,7 +78,7 @@ function routesAdmin({ base, auth, comptes, reglages, ligue, parcours, parrainag
       FROM ${ventes}`, P);
     const parJour = await q(`SELECT d::date AS jour,
         (SELECT count(*) FROM presences p WHERE p.jour = d::date)::int AS actifs,
-        (SELECT count(*) FROM comptes c WHERE c.cree_le::date = d::date)::int AS nouveaux,
+        (SELECT count(*) FROM comptes c WHERE c.cree_le::date = d::date AND c.fusionne_dans IS NULL)::int AS nouveaux,
         (SELECT count(*) FROM parties x WHERE x.debut::date = d::date)::int AS parties,
         (SELECT coalesce(sum(francs), 0) FROM ${ventes} WHERE v.cree_le::date = d::date AND v.source = 'bouquets')::int AS bouquets,
         (SELECT coalesce(sum(francs), 0) FROM ${ventes} WHERE v.cree_le::date = d::date AND v.source = 'kopoPlus')::int AS kopo_plus
@@ -88,7 +88,7 @@ function routesAdmin({ base, auth, comptes, reglages, ligue, parcours, parrainag
     for (const j of [1, 7, 30]) {
       const [x] = await q(`SELECT count(*)::int AS cohorte, count(p.compte_id)::int AS revenus
         FROM comptes c LEFT JOIN presences p ON p.compte_id = c.id AND p.jour = (c.cree_le::date + $1::int)
-        WHERE c.cree_le::date BETWEEN current_date - ($1::int + 7) AND current_date - ($1::int + 1)`, [j]);
+        WHERE c.cree_le::date BETWEEN current_date - ($1::int + 7) AND current_date - ($1::int + 1) AND c.fusionne_dans IS NULL`, [j]);
       retention['j' + j] = { cohorte: x.cohorte, taux: x.cohorte ? Math.round((100 * x.revenus) / x.cohorte) : null };
     }
     const [fidelite] = await q(`SELECT
@@ -162,12 +162,12 @@ function routesAdmin({ base, auth, comptes, reglages, ligue, parcours, parrainag
     for (const j of [1, 7, 30]) {
       const [x] = await q(`SELECT count(*)::int AS cohorte, count(p.compte_id)::int AS revenus
         FROM comptes c LEFT JOIN presences p ON p.compte_id = c.id AND p.jour = (c.cree_le::date + $1::int)
-        WHERE c.cree_le::date BETWEEN current_date - ($1::int + 7) AND current_date - ($1::int + 1)`, [j]);
+        WHERE c.cree_le::date BETWEEN current_date - ($1::int + 7) AND current_date - ($1::int + 1) AND c.fusionne_dans IS NULL`, [j]);
       retention['j' + j] = { cohorte: x.cohorte, taux: x.cohorte ? Math.round((100 * x.revenus) / x.cohorte) : null };
     }
     const parJour = await q(`SELECT d::date AS jour,
         (SELECT count(*) FROM presences p WHERE p.jour = d::date)::int AS actifs,
-        (SELECT count(*) FROM comptes c WHERE c.cree_le::date = d::date)::int AS nouveaux,
+        (SELECT count(*) FROM comptes c WHERE c.cree_le::date = d::date AND c.fusionne_dans IS NULL)::int AS nouveaux,
         (SELECT count(*) FROM parties x WHERE x.debut::date = d::date)::int AS parties,
         (SELECT count(*) FROM parties x WHERE x.debut::date = d::date AND x.avec_robots)::int AS parties_robots,
         (SELECT count(*) FROM parties x WHERE x.debut::date = d::date AND x.jeu = 'inter8')::int AS parties_inter8

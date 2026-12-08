@@ -146,16 +146,19 @@ function routesJoueurs({ base, auth, comptes, reglages, ligue, social, parcours,
     // Connexion « anonyme » de Supabase (si elle était activée par erreur) : ce n'est pas un compte Google.
     if (s.is_anonymous === true) return res.status(401).json({ erreur: 'Connecte-toi avec Google.' });
     let c = await comptes.parAuth(s.sub);
-    if (!c && req.body.jeton) {
-      const idInvite = await auth.verifierJoueur(req.body.jeton);
-      if (idInvite) c = await comptes.lier(idInvite, s.sub);
-    }
+    const idInvite = req.body.jeton ? await auth.verifierJoueur(req.body.jeton).catch(() => null) : null;
+    if (!c && idInvite) c = await comptes.lier(idInvite, s.sub);
     // Le nom Google n'est jamais repris comme pseudo (vie privée) : pseudo de l'appareil ou Joueur1234.
     if (!c) c = await comptes.creer({ pseudo: req.body.pseudo, authId: s.sub }).catch((e) => {
       if (e.statut === 400) return comptes.creer({ authId: s.sub }); // pseudo de l'appareil refusé : pseudo par défaut
       throw e;
     });
     if (c.statut === 'banni') return res.status(403).json({ erreur: 'Ce compte est banni.' });
+    // Invité de ce téléphone et compte Google déjà existant : l'invité est réuni au compte Google (un joueur, pas deux).
+    if (idInvite && idInvite !== c.id) {
+      const f = await comptes.fusionnerInvite(idInvite, c.id).catch((e) => { console.error('fusion invité', e.message); return null; });
+      if (f && f.pieces) c = (await comptes.lire(c.id)) || c;
+    }
     await comptes.presence(c.id, clientMobile(req));
     await comptes.noterEmail(c.id, s.email);
     // Empreinte du compte Google (anti-abus du parrainage), puis le code du lien d'invitation s'il y en a un.
