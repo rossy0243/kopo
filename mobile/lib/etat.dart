@@ -84,6 +84,11 @@ class App extends ChangeNotifier {
   final effets = <Effet>[];
   final clesSieges = <String, GlobalKey>{};
   GlobalKey cleSiege(String id) => clesSieges.putIfAbsent(id, () => GlobalKey());
+  // Espace libre où les stickers se rangent en grille (comme sur le site) : sous la liste des joueurs du salon,
+  // entre la table et la main en partie (portrait).
+  final cleStListe = GlobalKey(), cleStBasSalon = GlobalKey(), cleStTable = GlobalKey(), cleStMain = GlobalKey();
+  /// Ce joueur a un sticker à l'écran : son siège (ou sa ligne du salon) s'allume.
+  bool envoieSticker(String id) => effets.any((e) => e.type == 'sticker' && e.joueur == id);
 
   // ---------------------------------------------------------------- partie en cours
   Vue? vue, vueAvant;

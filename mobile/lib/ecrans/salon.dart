@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../commun/stock.dart';
 import '../commun/theme.dart';
+import '../commun/stickers.dart';
 import '../etat.dart';
 import '../fenetres/communes.dart';
 import '../fenetres/parametres.dart';
@@ -71,7 +72,7 @@ class Salon extends StatelessWidget {
     ]);
 
     // Colonne de droite : réglages, joueurs, puis en bas Chat, Prêt / + Robot, Lancer.
-    final haut = Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+    final haut = Column(key: app.cleStListe, crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       if (!publique) ..._reglages(v, inter, hote),
       Text('Joueurs (${joueurs.length}/$maxJ)${invites.isNotEmpty && !publique ? ' · $prets/${invites.length} prêt${prets > 1 ? 's' : ''}' : ''}', style: K.texte(14, poids: FontWeight.w700)),
       const SizedBox(height: 10),
@@ -82,7 +83,7 @@ class Salon extends StatelessWidget {
       ],
     ]);
     final margeBas = EdgeInsets.symmetric(horizontal: 10, vertical: bas ? 8 : paysage ? 11 : 13);
-    final basSalon = Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    final basSalon = Row(key: app.cleStBasSalon, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const _BoutonChat(),
       if (!hote && !publique) ...[
         const SizedBox(width: 8),
@@ -357,7 +358,7 @@ class _LigneJoueur extends StatelessWidget {
     final avecNiveau = robot && j['niveau'] != null && v['robots'] != 'gentils';
     final nom = (j['nom'] ?? '?').toString();
     final parle = app.vocal.parleurs.contains(j['id']);
-    return Container(
+    return HaloSticker(actif: app.envoieSticker(j['id'].toString()), child: Container(
       key: app.cleSiege(j['id'].toString()),
       constraints: BoxConstraints(minHeight: paysage ? 36 : 38),
       padding: EdgeInsets.fromLTRB(8, paysage ? 4 : 5, paysage ? 4 : 8, paysage ? 4 : 5),
@@ -392,7 +393,7 @@ class _LigneJoueur extends StatelessWidget {
             child: const Padding(padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2), child: Text('✕', style: TextStyle(color: K.ink, fontSize: 14))),
           ),
       ]),
-    );
+    ));
   }
 }
 

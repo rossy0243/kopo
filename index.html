@@ -957,7 +957,7 @@ body.en-jeu #filChat { display: flex; }
 .st-bulle { position: fixed; z-index: 40; pointer-events: none; display: grid; justify-items: center; filter: drop-shadow(0 6px 12px rgba(0,0,0,.55)); transition: left .3s, top .3s, width .3s; }
 .st-bulle .anim-st { width: 100%; aspect-ratio: 1; }
 .st-bulle .qui { margin-top: -6px; background: #1D1606; color: var(--brass); font-size: 11px; font-weight: 600; line-height: 1.5; padding: 0 8px; border-radius: 99px; white-space: nowrap; }
-.siege.st-envoie { box-shadow: 0 0 0 2px var(--brass), 0 0 16px 2px rgba(226,176,74,.55) !important; transition: box-shadow .2s; }
+.siege.st-envoie, #listeJoueurs li.st-envoie { border-color: var(--brass); box-shadow: 0 0 0 2px var(--brass), 0 0 16px 2px rgba(226,176,74,.55) !important; transition: box-shadow .2s; }
 .boutique .st-offres { display: grid; gap: 6px; }
 .boutique .st-offre { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; }
 .boutique .st-offre b { color: var(--ink); }
@@ -8334,7 +8334,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = 'c329062618b2'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = 'd6a86d10c46b'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -13295,26 +13295,47 @@ svg .vb { transform-box: view-box; }
   });
 
   // Règle de foule (choisie le 11/11) : 6 stickers au plus à l'écran, les suivants attendent qu'une place se libère ;
-  // dès 4 en même temps ils rapetissent ; en portrait ils se rangent en grille de 3 sous la table ;
-  // en paysage, sous le siège (joueurs du haut) ou au-dessus (joueurs du bas), écartés vers le centre s'ils se chevauchent.
+  // dès 4 en même temps ils rapetissent (un peu). Emplacement (revu le 08/12) :
+  // - salon : dans l'espace vide sous la liste des joueurs, en grille, et la ligne de l'envoyeur s'allume ;
+  // - partie en portrait : entre la table et la main (grille de 3), plus petits s'il manque de place, sans toucher la main ;
+  // - partie en paysage : sous le siège entier, nom compris (joueurs du haut) ou au-dessus (joueurs du bas),
+  //   écartés vers le centre s'ils se chevauchent.
   const ST_MAX = 6, stActifs = [], stAttente = [];
   const portraitSt = () => innerHeight > innerWidth;
-  const tailleSt = (n) => (n >= 4 ? (portraitSt() ? 78 : 70) : (portraitSt() ? 104 : 92));
+  const tailleSt = (n) => (n >= 4 ? (portraitSt() ? 92 : 70) : (portraitSt() ? 104 : 92));
+  const salonVisible = () => !$('ecranSalon').hidden;
+  // Ce qui s'allume pendant qu'un joueur envoie : son siège en partie, sa ligne dans le salon.
+  const cibleSticker = (id) => siegeEl(id) || (salonVisible() ? document.querySelector(`#listeJoueurs li[data-id="${CSS.escape(id)}"]`) : null);
+  // Espace libre où ranger les stickers en grille (null : partie en paysage, où ils suivent les sièges).
+  function zoneStickers() {
+    if (salonVisible()) {
+      const l = $('listeJoueurs').getBoundingClientRect(), a = $('attenteHote'), bas = document.querySelector('#ecranSalon .salon-bas');
+      const haut = Math.max(l.bottom, a && !a.hidden ? a.getBoundingClientRect().bottom : 0);
+      return { haut, bas: bas ? bas.getBoundingClientRect().top : innerHeight, gauche: l.left, droite: l.right, colsMax: 6 };
+    }
+    if (!portraitSt()) return null;
+    const t = document.querySelector('#ecranPartie .table'), m = $('zoneMain'), rt = t && t.getBoundingClientRect(), rm = m && m.getBoundingClientRect();
+    return { haut: visible(rt) ? rt.bottom : innerHeight * 0.45, bas: visible(rm) ? rm.top : innerHeight, gauche: 0, droite: innerWidth, colsMax: 3, suitSiege: true, centre: true };
+  }
   function placerStickers() {
-    const n = stActifs.length, S = tailleSt(n);
-    if (portraitSt()) {
-      const t = document.querySelector('#ecranPartie .table'), bas = t ? t.getBoundingClientRect().bottom : innerHeight * 0.45;
-      const cols = n > 2 ? 3 : 2, larg = innerWidth / cols;
+    const n = stActifs.length, z = zoneStickers();
+    let S = tailleSt(n);
+    if (z) {
+      const larg = z.droite - z.gauche, cols = Math.max(1, Math.min(n > 2 ? z.colsMax : 2, n, Math.floor(larg / (S * 0.95)) || 1));
+      const lignes = Math.ceil(n / cols), MARGE = 8, ETIQ = 12; // l'étiquette du nom dépasse un peu sous le dessin
+      S = Math.max(48, Math.min(S, Math.floor((z.bas - z.haut - MARGE * 2) / lignes) - ETIQ));
+      const pas = larg / cols, debut = z.gauche + (larg - pas * Math.min(cols, n)) / 2;
+      const haut = z.haut + MARGE + (z.centre ? Math.max(0, (z.bas - z.haut - MARGE * 2 - lignes * (S + ETIQ)) / 2) : 0); // en partie, au milieu de l'espace libre
       stActifs.forEach((x, i) => {
         let cx, ligne;
-        if (cols === 2) { const r = rectSiege(x.joueur); cx = r ? r.left + r.width / 2 : innerWidth / 2; ligne = stActifs.slice(0, i).filter((y) => Math.abs(y.cx - cx) < 10).length; }
-        else { cx = larg * (i % cols) + larg / 2; ligne = Math.floor(i / cols); }
-        x.cx = cx; x.pos(cx, bas + 12 + ligne * (S + 18), S);
+        if (z.suitSiege && cols <= 2) { const r = rectSiege(x.joueur); cx = r ? r.left + r.width / 2 : innerWidth / 2; ligne = stActifs.slice(0, i).filter((y) => Math.abs(y.cx - cx) < 10).length; }
+        else { cx = debut + pas * (i % cols) + pas / 2; ligne = Math.floor(i / cols); }
+        x.cx = cx; x.pos(cx, haut + ligne * (S + ETIQ), S);
       });
     } else {
       const pl = [];
       stActifs.forEach((x) => {
-        const r = rectSiege(x.joueur) || { left: innerWidth / 2, width: 0, top: innerHeight / 2, height: 0, bottom: innerHeight / 2 };
+        const s = siegeEl(x.joueur), r = (s && s.getBoundingClientRect()) || { left: innerWidth / 2, width: 0, top: innerHeight / 2, height: 0, bottom: innerHeight / 2 };
         let cx = Math.max(S / 2 + 6, Math.min(innerWidth - S / 2 - 6, r.left + r.width / 2));
         const top = (r.top + r.height / 2 < innerHeight / 2) ? r.bottom + 4 : r.top - S - 12;
         for (let k = 0; k < 6; k++) {
@@ -13335,11 +13356,11 @@ svg .vb { transform-box: view-box; }
     const x = { joueur, b, pos(cx, top, S) { cx = Math.max(S / 2 + 6, Math.min(innerWidth - S / 2 - 6, cx)); b.style.left = (cx - S / 2) + 'px'; b.style.top = top + 'px'; b.style.width = S + 'px'; } };
     stActifs.push(x); document.body.append(b);
     b.style.transition = 'none'; placerStickers(); void b.offsetWidth; b.style.transition = '';
-    const suivre = () => { if (!b.isConnected) return; placerStickers(); const s = siegeEl(joueur); if (s) s.classList.add('st-envoie'); requestAnimationFrame(suivre); };
+    const suivre = () => { if (!b.isConnected) return; placerStickers(); const s = cibleSticker(joueur); if (s) s.classList.add('st-envoie'); requestAnimationFrame(suivre); };
     requestAnimationFrame(suivre);
     const fin = () => {
       b.remove(); stActifs.splice(stActifs.indexOf(x), 1);
-      const s = siegeEl(joueur); if (s && !stActifs.some((y) => y.joueur === joueur)) s.classList.remove('st-envoie');
+      const s = cibleSticker(joueur); if (s && !stActifs.some((y) => y.joueur === joueur)) s.classList.remove('st-envoie');
       ecrireStickerChat(joueur, sticker, moi, qui); // le fil du chat attend que le sticker ait quitté l'écran
       if (stAttente.length) jouerSticker(...stAttente.shift());
     };
