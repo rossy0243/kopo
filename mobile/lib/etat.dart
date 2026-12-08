@@ -816,10 +816,19 @@ class App extends ChangeNotifier {
       reveil.cancel();
       if (_client != jeton) return;
       if (facon['reconnexion'] != null && facon['code'] != null) { entrerServeur(nom, {'code': facon['code'], 'taille': facon['taille']}); return; }
-      final m = e.toString();
+      // Connexion coupée en route (réseau mobile, serveur qui redémarre) : on réessaie une fois, sans rien dire.
+      final coupure = e is ErreurSalle && e.coupure;
+      if (coupure && facon['reessai'] == null) {
+        await Future.delayed(const Duration(milliseconds: 1500));
+        if (_client != jeton) return;
+        entrerServeur(nom, {...facon, 'reessai': true});
+        return;
+      }
+      // Seuls nos messages (serveur ou appli) s'affichent tels quels, jamais le texte brut d'une exception.
+      final m = e is ErreurSalle || e is ErreurApi ? e.toString() : '';
       final texte = RegExp('no rooms found|not found', caseSensitive: false).hasMatch(m)
           ? 'Partie introuvable, ou elle a déjà commencé.'
-          : m.contains('locked') ? 'La partie a déjà commencé.' : (m.isEmpty || m == 'reconnexion') ? 'Connexion impossible.' : m;
+          : m.contains('locked') ? 'La partie a déjà commencé.' : (m.isEmpty || m == 'reconnexion') ? 'Connexion impossible. Réessaie.' : m;
       if (m.contains('Connecte-toi avec Google')) { quitter(); exigerGoogleUi?.call(); return; }
       if (RegExp('Compte inconnu|Connexion requise').hasMatch(m)) {
         Stock.effacer('kopo-compte-serveur');

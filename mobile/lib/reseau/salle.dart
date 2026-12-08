@@ -26,10 +26,14 @@ class Protocole {
 class ErreurSalle implements Exception {
   final int code;
   final String message;
-  ErreurSalle(this.code, this.message);
+  /// Connexion tombée en route (réseau mobile, serveur qui redémarre) : ça vaut la peine de réessayer.
+  final bool coupure;
+  ErreurSalle(this.code, this.message, {this.coupure = false});
   @override
   String toString() => message;
 }
+
+const messageCoupure = 'Connexion au serveur interrompue. Vérifie ton réseau et réessaie.';
 
 class MessageSalle {
   final String type;
@@ -66,7 +70,7 @@ class MasanoServeur {
   Future<Salle> _matchmake(String methode, String salle, Map<String, Object?> options, {String? jetonReconnexion}) async {
     final r = await _post(adresse.resolve('/matchmake/$methode/$salle'), options);
     final j = r.json;
-    if (r.statut == 0) throw ErreurSalle(0, 'Pas de connexion au serveur. Vérifie ton réseau et réessaie.');
+    if (r.statut == 0) throw ErreurSalle(0, 'Pas de connexion au serveur. Vérifie ton réseau et réessaie.', coupure: true);
     if (j is! Map) throw ErreurSalle(r.statut, r.statut >= 502 ? 'Le serveur redémarre. Réessaie dans une minute.' : 'Réponse inattendue du serveur.');
     if (j['error'] != null) throw ErreurSalle((j['code'] as num?)?.toInt() ?? 0, j['error'].toString());
     return consommerReservation(j.cast<String, Object?>(), jetonReconnexion: jetonReconnexion);
@@ -153,13 +157,14 @@ class Salle {
       }
     }, onDone: () {
       final code = ws.closeCode ?? 1006;
-      if (!entree.isCompleted) entree.completeError(ErreurSalle(code, 'Connexion à la salle refusée.'));
+      // Code < 4000 : la WebSocket est tombée avant d'entrer (réseau, serveur qui redémarre), pas un refus du jeu.
+      if (!entree.isCompleted) entree.completeError(code < 4000 ? ErreurSalle(code, messageCoupure, coupure: true) : ErreurSalle(code, 'Connexion à la salle refusée.'));
       if (!salle._fermee.isCompleted) salle._fermee.complete(code);
       salle._messages.close();
     }, onError: (_) {}, cancelOnError: false);
     return entree.future.timeout(const Duration(seconds: 30), onTimeout: () {
       try { ws.sink.close(); } catch (_) {}
-      throw ErreurSalle(0, 'La salle ne répond pas. Réessaie.');
+      throw ErreurSalle(0, 'La salle ne répond pas. Réessaie.', coupure: true);
     });
   }
 
