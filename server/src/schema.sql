@@ -475,6 +475,7 @@ ALTER TABLE abonnements ADD COLUMN IF NOT EXISTS annule_le timestamptz; -- activ
 ALTER TABLE comptes ADD COLUMN IF NOT EXISTS kopo_plus_essai timestamptz;      -- début de l'essai (null = pas encore pris)
 ALTER TABLE comptes ADD COLUMN IF NOT EXISTS kopo_plus_rappel timestamptz;     -- fin d'abonnement déjà annoncée la veille
 ALTER TABLE comptes ADD COLUMN IF NOT EXISTS stickers_bienvenue timestamptz;   -- stickers de bienvenue reçus (une fois)
+ALTER TABLE comptes ADD COLUMN IF NOT EXISTS fusionne_dans text;            -- invité réuni à ce compte Google à la connexion (ne compte plus comme joueur)
 
 -- ===== Le Fleuve (fleuve.md, 22/11) : le Congo (Kopo) et le Niger (Inter (8)), étape par étape =====
 -- Les étapes fabriquées par l'admin (recette : table, robots, objectif, pièges, donne, seuils d'étoiles).
