@@ -178,8 +178,18 @@ class _ParametresState extends State<_Parametres> {
       const Ecart(10),
       if (g == null)
         Opacity(opacity: .6, child: Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Connexion Google', style: K.texte(15)), const Muet('Bientôt : pour garder tes pièces sur tous tes téléphones', taille: 12)])), const Ico('cadenas', taille: 22)]))
-      else if (lie == true || app.avecGoogle)
-        Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Connecté avec Google', style: K.texte(15)), const Muet('Ton compte te suit sur tous tes téléphones', taille: 12)])), Text('✓', style: K.texte(18, couleur: K.good, poids: FontWeight.w700))])
+      else if (lie == true || app.avecGoogle) ...[
+        Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Connecté avec Google', style: K.texte(15)), const Muet('Ton compte te suit sur tous tes téléphones', taille: 12)])), Text('✓', style: K.texte(18, couleur: K.good, poids: FontWeight.w700))]),
+        const Ecart(8),
+        // Le compte reste sur le serveur : seul ce téléphone l'oublie, puis l'accueil propose Google (n'importe quel compte) ou invité.
+        Btn('Se déconnecter', large: true, onTap: () => demanderConfirmation("Ton compte reste intact : tes pièces, tes amis et ta progression t'attendent. Tu pourras te reconnecter avec ce compte Google ou un autre.", () async {
+              await Push.oublierCompte();
+              await Stock.oublierCompte();
+              app.quitter(false);
+              app.ecran = 'splash';
+              app.demarrer();
+            }, titre: 'Se déconnecter ?', oui: 'Se déconnecter', annuler: ouvrirParametres)),
+      ]
       else
         Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Connexion Google', style: K.texte(15)), const Muet('Garde ton compte et tes pièces si tu changes de téléphone', taille: 12)])), Btn.principal('Se connecter', onTap: () => connecterGoogle(g))]),
       const Ecart(10),

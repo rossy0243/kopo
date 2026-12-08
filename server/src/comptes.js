@@ -133,6 +133,32 @@ function creerComptes(base, reglages) {
       return r.rows.length ? api.lire(id) : null;
     },
 
+    // Un invité qui se connecte avec un compte Google déjà lié à un autre compte Kopo (autre téléphone, appli réinstallée,
+    // « Se déconnecter » puis « Jouer en invité »…) : le compte invité est réuni au compte Google au lieu de rester à part.
+    // Il ne compte plus comme un joueur (tableau de bord) : ses jours de présence et ses parties passent au compte Google,
+    // et il est fermé (statut 'supprime', fusionne_dans = compte Google). Pièces : seules celles achetées ou données par
+    // l'admin suivent (pas le cadeau de bienvenue ni les bonus, sinon on pourrait cumuler des invités pour gagner des pièces).
+    // Renvoie { pieces } si l'invité a été réuni, null sinon (ce n'est pas un invité actif, ou c'est le même compte).
+    async fusionnerInvite(inviteId, compteId) {
+      if (!inviteId || inviteId === compteId) return null;
+      return base.transaction(async (q) => {
+        const r = await q.query("SELECT solde FROM comptes WHERE id = $1 AND auth_id IS NULL AND statut = 'actif' AND fusionne_dans IS NULL FOR UPDATE", [inviteId]);
+        if (!r.rows.length) return null;
+        const achete = (await q.query("SELECT coalesce(sum(montant), 0)::int AS n FROM registre_pieces WHERE compte_id = $1 AND montant > 0 AND motif IN ('achat_pieces', 'admin')", [inviteId])).rows[0].n;
+        const pieces = Math.max(0, Math.min(r.rows[0].solde, achete));
+        if (pieces) {
+          await mouvement(q, inviteId, -pieces, 'fusion', compteId);
+          await mouvement(q, compteId, pieces, 'fusion', inviteId);
+        }
+        await q.query('INSERT INTO presences (compte_id, jour, plateforme, version) SELECT $2, jour, plateforme, version FROM presences WHERE compte_id = $1 ON CONFLICT DO NOTHING', [inviteId, compteId]);
+        await q.query('DELETE FROM presences WHERE compte_id = $1', [inviteId]);
+        await q.query('UPDATE participations SET compte_id = $2 WHERE compte_id = $1 AND partie_id NOT IN (SELECT partie_id FROM participations WHERE compte_id = $2)', [inviteId, compteId]);
+        await q.query('UPDATE parties SET vainqueur = $2 WHERE vainqueur = $1', [inviteId, compteId]);
+        await q.query("UPDATE comptes SET statut = 'supprime', fusionne_dans = $2 WHERE id = $1", [inviteId, compteId]);
+        return { pieces };
+      });
+    },
+
     // Adresse e-mail du compte Google, montrée seulement dans l'admin. '' = connexion sans e-mail (téléphone).
     async noterEmail(id, email) {
       await base.query('UPDATE comptes SET email = $2 WHERE id = $1 AND email IS DISTINCT FROM $2', [id, typeof email === 'string' ? email.trim().toLowerCase().slice(0, 254) : '']);

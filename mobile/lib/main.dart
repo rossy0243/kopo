@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'commun/appareil.dart';
 import 'commun/sons.dart';
 import 'commun/stock.dart';
 import 'commun/theme.dart';
@@ -15,12 +16,14 @@ import 'reseau/push.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Stock.init();
+  await Appareil.lire();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: K.table));
   brancherFenetres();
   runApp(const Masano());
   Google.brancher();
   Push.initialiser().then((_) => Push.demanderAuDemarrage());
   app.demarrer();
+  Future.delayed(const Duration(seconds: 4), Sons.precharger);
 }
 
 class Masano extends StatefulWidget {

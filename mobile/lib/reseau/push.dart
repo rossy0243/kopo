@@ -72,6 +72,11 @@ class Push {
     if (jeton != null) await Api.delete('/push/natif', {'jeton': jeton}).catchError((_) => null);
   }
 
+  /// « Se déconnecter » : ce téléphone ne reçoit plus les notifications de ce compte (le choix du joueur est gardé).
+  static Future<void> oublierCompte() async {
+    if (jeton != null && Api.jeton != null) await Api.delete('/push/natif', {'jeton': jeton}).timeout(const Duration(seconds: 3)).catchError((_) => null);
+  }
+
   /// Au démarrage et après la connexion : le serveur garde le jeton de ce téléphone.
   static Future<void> synchroniser() async {
     if (!pret || !actif || Api.jeton == null) return;

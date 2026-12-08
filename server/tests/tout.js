@@ -165,6 +165,29 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.notStrictEqual(g3.json.compte.id, g.json.compte.id);
     assert.strictEqual((await srv.comptes.lire(g.json.compte.id)).auth_id, 'google-1');
   });
+  await test('invité puis Google déjà existant : l\'invité est réuni au compte Google (un seul joueur)', async () => {
+    const b = srv.base;
+    const g = (await api('/api/connexion', { methode: 'POST', corps: { jetonSupabase: await jetonGoogle('google-fusion') } })).json;
+    const avant = (await srv.comptes.lire(g.compte.id)).solde;
+    // Nouveau téléphone : le joueur joue d'abord en invité (une présence, une partie, 300 pièces achetées), puis se connecte.
+    const inv = await invite('NouveauTel');
+    await b.query("INSERT INTO presences (compte_id, jour) VALUES ($1, current_date - 3) ON CONFLICT DO NOTHING", [inv.compte.id]);
+    await b.query("INSERT INTO parties (id, code, nb_joueurs, debut, fin) VALUES ('p_fusion', 'FUSI', 2, now() - interval '3 days', now() - interval '3 days')");
+    await b.query("INSERT INTO participations (partie_id, compte_id, place) VALUES ('p_fusion', $1, 1)", [inv.compte.id]);
+    await srv.comptes.crediter(inv.compte.id, 300, 'achat_pieces', 'test');
+    const r = await api('/api/connexion', { methode: 'POST', corps: { jetonSupabase: await jetonGoogle('google-fusion'), jeton: inv.jeton } });
+    assert.strictEqual(r.json.compte.id, g.compte.id);
+    assert.strictEqual(r.json.compte.solde, avant + 300); // pièces achetées gardées, pas le cadeau de bienvenue
+    const x = (await b.query('SELECT statut, fusionne_dans, solde FROM comptes WHERE id = $1', [inv.compte.id])).rows[0];
+    assert.deepStrictEqual([x.statut, x.fusionne_dans], ['supprime', g.compte.id]);
+    assert.strictEqual((await b.query('SELECT count(*)::int AS n FROM presences WHERE compte_id = $1', [inv.compte.id])).rows[0].n, 0);
+    assert.strictEqual((await b.query("SELECT count(*)::int AS n FROM presences WHERE compte_id = $1 AND jour = current_date - 3", [g.compte.id])).rows[0].n, 1);
+    assert.strictEqual((await b.query("SELECT compte_id FROM participations WHERE partie_id = 'p_fusion'")).rows[0].compte_id, g.compte.id);
+    assert.strictEqual((await api('/api/moi', { jeton: inv.jeton })).statut, 401); // l'ancien jeton invité ne sert plus
+    // Se reconnecter avec le même jeton invité ne refait rien.
+    const r2 = await api('/api/connexion', { methode: 'POST', corps: { jetonSupabase: await jetonGoogle('google-fusion'), jeton: inv.jeton } });
+    assert.strictEqual(r2.json.compte.solde, avant + 300);
+  });
   await test('sans jeton, pas d\'accès', async () => assert.strictEqual((await api('/api/moi')).statut, 401));
   await test('connexion anonyme de Supabase refusée (ce n\'est pas un compte Google)', async () => {
     const anonyme = await new jose.SignJWT({ is_anonymous: true }).setProtectedHeader({ alg: 'HS256' }).setSubject('anonyme-1').setAudience('authenticated').setExpirationTime('1h').sign(new TextEncoder().encode('s'.repeat(40)));

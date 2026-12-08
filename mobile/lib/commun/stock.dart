@@ -27,4 +27,15 @@ class Stock {
   static Future<void> toutEffacer() async {
     for (final k in _cache.keys.toList()) { if (k.startsWith('kopo')) effacer(k); }
   }
+
+  /// Réglages de l'appareil, gardés par « Se déconnecter » (son, affichage, tutoriel vu, choix des notifications…).
+  static const clesAppareil = {
+    'kopo-prefs', 'kopo-tuto', 'kopo-jeu', 'kopo-niveau-robots', 'kopo-inter8-style', 'kopo-inter8-jretour', 'kopo-inter8-formule', 'kopo-inter8-total',
+    'kopo-nouveaute-vue', 'kopo-annonce-vue', 'kopo-annonce-micro', 'kopo-push-natif',
+  };
+  /// « Se déconnecter » : efface tout ce qui appartient au compte (jeton, pseudo, profil, bloqués…), garde les réglages
+  /// de l'appareil. Le compte reste sur le serveur ; un autre compte Google ne reprend pas la progression du précédent.
+  static Future<void> oublierCompte() async {
+    for (final k in _cache.keys.toList()) { if (k.startsWith('kopo') && !clesAppareil.contains(k)) effacer(k); }
+  }
 }

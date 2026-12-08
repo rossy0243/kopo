@@ -5093,7 +5093,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       const bl = el('button', 'btn', 'Joueurs bloqués'); bl.onclick = ouvrirBloques;
       z.append(amis, bl);
     }
-    const zoneGoogle = el('div');
+    const zoneGoogle = el('div', 'reglages'); // grille : « Se déconnecter » prend toute la largeur, comme les autres boutons
     z.append(zoneGoogle);
     dessinerConnexionGoogle(zoneGoogle);
     const supprimer = el('button', 'btn', 'Supprimer mon compte');
@@ -7684,14 +7684,42 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     const cfg = await lireConfig();
     if (!cfg || !cfg.google) return;
     const c = compteLocal();
-    if (c) { try { const m = await apiJoueur('/moi'); if (m.lie) return ligneG('Connecté avec Google', 'Ton compte te suit sur tous tes téléphones', el('b', null, '✓')); } catch (e) {} }
+    if (c) {
+      try {
+        const m = await apiJoueur('/moi');
+        if (m.lie) {
+          ligneG('Connecté avec Google', 'Ton compte te suit sur tous tes téléphones', el('b', null, '✓'));
+          const sortir = el('button', 'btn', 'Se déconnecter');
+          sortir.onclick = () => demanderConfirmation('Ton compte reste intact : tes pièces, tes amis et ta progression t\'attendent. Tu pourras te reconnecter avec ce compte Google ou un autre.', seDeconnecter, { titre: 'Se déconnecter ?', oui: 'Se déconnecter' });
+          zone.append(sortir);
+          return;
+        }
+      } catch (e) {}
+    }
     const b = el('button', 'btn principal', 'Se connecter');
     b.onclick = () => connexionGoogle(cfg.google);
     ligneG('Connexion Google', 'Garde ton compte et tes pièces si tu changes de téléphone', b);
   }
+  // prompt=select_account : Google montre toujours le choix du compte (utile pour changer de compte après « Se déconnecter »).
   function connexionGoogle(supabaseUrl) {
     const retour = location.origin + location.pathname + location.search;
-    location.href = new URL(supabaseUrl).origin + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(retour);
+    location.href = new URL(supabaseUrl).origin + '/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=' + encodeURIComponent(retour);
+  }
+  // « Se déconnecter » : le compte reste sur le serveur, seul ce téléphone l'oublie. On garde les réglages de l'appareil
+  // (son, affichage, tutoriel vu…) et on efface tout ce qui appartient au compte (jeton, pseudo, profil, amis bloqués…),
+  // pour qu'un autre compte Google ne reprenne pas la progression du précédent. L'accueil propose ensuite
+  // « Continuer avec Google » ou « Jouer en invité ».
+  const CLES_APPAREIL = ['kopo-prefs', 'kopo-tuto', 'kopo-installe', 'kopo-rappel-installation', 'kopo-cadeau-installation', 'kopo-jeu', 'kopo-niveau-robots',
+    'kopo-inter8-style', 'kopo-inter8-jretour', 'kopo-inter8-formule', 'kopo-inter8-total', 'kopo-portrait', 'kopo-sans-bandeau-paysage', 'kopo-bandeau-appli',
+    'kopo-nouveaute-vue', 'kopo-annonce-vue', 'kopo-annonce-micro', 'kopo-demenagement', 'kopo-push'];
+  async function seDeconnecter() {
+    // Plus de notifications de l'ancien compte sur ce téléphone (3 s au plus : le reste ne doit pas attendre).
+    if (lirePushLocal().actif) await Promise.race([couperPush().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
+    try {
+      Object.keys(localStorage).filter((k) => k.startsWith('kopo') && !CLES_APPAREIL.includes(k)).forEach((k) => localStorage.removeItem(k));
+      sessionStorage.clear();
+    } catch (e) {}
+    location.reload();
   }
   (async function finirConnexionGoogle() {
     let jeton = null, erreur = null;
