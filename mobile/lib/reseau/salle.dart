@@ -9,9 +9,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'api.dart';
 import 'msgpack.dart';
 
 class Protocole {
@@ -89,7 +89,7 @@ class MasanoServeur {
 
   Future<({int statut, Object? json})> _post(Uri url, Map<String, Object?> corps, {String? jeton}) async {
     try {
-      final res = await http
+      final res = await Api.client
           .post(url, headers: {'content-type': 'application/json', 'accept': 'application/json', ...entetes, if (jeton != null) 'authorization': 'Bearer $jeton'}, body: jsonEncode(corps))
           .timeout(const Duration(seconds: 70)); // l'hébergeur gratuit endort le serveur : le réveil prend jusqu'à une minute
       Object? json;

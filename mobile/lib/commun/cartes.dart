@@ -65,6 +65,12 @@ class Couleurs4 {
   static bool actif = false;
 }
 
+/// Animations réduites : ombre des cartes nette (sans flou). Le flou se recalcule pour chaque carte à chaque image où
+/// la main bouge, et c'est ce qui coûte le plus aux petits processeurs graphiques.
+class OmbresCartes {
+  static bool legeres = false;
+}
+
 Color _encreKopo(String coul, bool rouge) {
   if (Couleurs4.actif) {
     if (coul == 'C') return const Color(0xFFC62828);
@@ -106,7 +112,8 @@ class CarteVue extends StatelessWidget {
     Decoration deco;
     final ombres = <BoxShadow>[
       if (choisie || forte) const BoxShadow(color: K.brass, spreadRadius: 3),
-      BoxShadow(color: Color(choisie || ombreMain ? 0x73000000 : 0x59000000), blurRadius: choisie ? 18 : ombreMain ? 14 : 10, offset: Offset(0, choisie ? 10 : ombreMain ? 6 : 4)),
+      if (OmbresCartes.legeres) BoxShadow(color: Color(choisie || ombreMain ? 0x59000000 : 0x40000000), offset: Offset(0, choisie ? 4 : 2))
+      else BoxShadow(color: Color(choisie || ombreMain ? 0x73000000 : 0x59000000), blurRadius: choisie ? 18 : ombreMain ? 14 : 10, offset: Offset(0, choisie ? 10 : ombreMain ? 6 : 4)),
     ];
     if (!inter) {
       final c = KopoCartes.couleur(carte), encre = _encreKopo(c, KopoCartes.rouge(carte));

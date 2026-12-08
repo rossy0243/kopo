@@ -27,6 +27,17 @@ class Api {
   static String get plateforme => kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
   static Map<String, String> get entetes => {'X-Masano-Client': '$plateforme/$version'};
 
+  /// Une seule connexion gardée ouverte pour tous les appels (comme le navigateur pour le site) : sans elle, chaque appel
+  /// refaisait la poignée de main TCP + TLS avec le serveur, soit plusieurs allers-retours (souvent 0,5 à 1 s sur un
+  /// réseau mobile) avant même d'envoyer la demande. Le client ferme seul une connexion restée inutilisée 15 s.
+  static final http.Client client = http.Client();
+
+  /// Lecture (GET) : refaite une fois si la connexion gardée ouverte avait été coupée entre-temps par le réseau.
+  static Future<http.Response> _lire(Uri url, Map<String, String> h) async {
+    try { return await client.get(url, headers: h); }
+    on http.ClientException { return client.get(url, headers: h); }
+  }
+
   /// Appelé quand le serveur répond 426 (appli trop ancienne) avec le lien du store.
   static void Function(String? store)? surMiseAJour;
 
@@ -58,11 +69,11 @@ class Api {
     try {
       final b = corps == null ? null : jsonEncode(corps);
       r = await switch (methode) {
-        'POST' => http.post(url, headers: h, body: b ?? '{}'),
-        'PUT' => http.put(url, headers: h, body: b),
-        'PATCH' => http.patch(url, headers: h, body: b),
-        'DELETE' => http.delete(url, headers: h, body: b),
-        _ => http.get(url, headers: h),
+        'POST' => client.post(url, headers: h, body: b ?? '{}'),
+        'PUT' => client.put(url, headers: h, body: b),
+        'PATCH' => client.patch(url, headers: h, body: b),
+        'DELETE' => client.delete(url, headers: h, body: b),
+        _ => _lire(url, h),
       }.timeout(delai);
     } catch (_) {
       throw ErreurApi(0, erreurServeur(0));
