@@ -7131,7 +7131,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
   // Ce qui s'allume pendant qu'un joueur envoie : son siège en partie, sa ligne dans le salon.
   const cibleSticker = (id) => siegeEl(id) || (salonVisible() ? document.querySelector(`#listeJoueurs li[data-id="${CSS.escape(id)}"]`) : null);
   // Espace libre où ranger les stickers en grille (null : partie en paysage, où ils suivent les sièges).
-  function zoneStickers() {
+  function espaceLibreStickers() {
     if (salonVisible()) {
       const l = $('listeJoueurs').getBoundingClientRect(), a = $('attenteHote'), bas = document.querySelector('#ecranSalon .salon-bas');
       const haut = Math.max(l.bottom, a && !a.hidden ? a.getBoundingClientRect().bottom : 0);
@@ -7142,7 +7142,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     return { haut: visible(rt) ? rt.bottom : innerHeight * 0.45, bas: visible(rm) ? rm.top : innerHeight, gauche: 0, droite: innerWidth, colsMax: 3, suitSiege: true, centre: true };
   }
   function placerStickers() {
-    const n = stActifs.length, z = zoneStickers();
+    const n = stActifs.length, z = espaceLibreStickers();
     let S = tailleSt(n);
     if (z) {
       const larg = z.droite - z.gauche, cols = Math.max(1, Math.min(n > 2 ? z.colsMax : 2, n, Math.floor(larg / (S * 0.95)) || 1));
