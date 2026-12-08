@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 
+import 'commun/appareil.dart';
 import 'commun/cartes.dart';
 import 'commun/jauge.dart';
 import 'commun/retention.dart';
@@ -260,6 +261,8 @@ class App extends ChangeNotifier {
     final p = Stock.lire('kopo-prefs');
     prefs = Map.of(prefsDefaut);
     if (p is Map) prefs.addAll(p.cast<String, dynamic>());
+    // Petit téléphone : on passe une fois en animations réduites (le joueur peut les remettre dans Paramètres).
+    if (Appareil.petit && prefs['legerAuto'] == null) { prefs['animations'] = 'reduites'; prefs['legerAuto'] = 1; Stock.ecrire('kopo-prefs', prefs); }
     // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
     if (prefs['musiqueMenus'] == null) { prefs['musique'] = true; prefs['musiqueMenus'] = 1; Stock.ecrire('kopo-prefs', prefs); }
     appliquerPrefs();
@@ -267,6 +270,7 @@ class App extends ChangeNotifier {
   void enregistrerPrefs() { Stock.ecrire('kopo-prefs', prefs); appliquerPrefs(); maj(); }
   void appliquerPrefs() {
     Couleurs4.actif = prefs['quatreCouleurs'] == true;
+    OmbresCartes.legeres = sansAnim;
     Sons.regler(effets: prefs['effetsSonores'] == true, musique: prefs['musique'] == true);
     // « Couper le micro des autres » (Paramètres ou en-tête de la partie) : tout de suite, pour moi seul.
     if (vocal.sonCoupe != (prefs['sonAutresCoupe'] == true)) { vocal.sonCoupe = prefs['sonAutresCoupe'] == true; vocal.appliquerSon(); }

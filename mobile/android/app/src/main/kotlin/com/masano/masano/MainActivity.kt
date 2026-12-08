@@ -1,15 +1,31 @@
 package com.masano.masano
 
+import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         creerCanaux()
+    }
+
+    // Mémoire du téléphone, lue au démarrage (commun/appareil.dart) : sur un petit téléphone, l'appli passe d'elle-même
+    // en animations réduites.
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masano/appareil").setMethodCallHandler { appel, reponse ->
+            if (appel.method != "memoire") { reponse.notImplemented(); return@setMethodCallHandler }
+            val gestion = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
+            val infos = ActivityManager.MemoryInfo()
+            gestion?.getMemoryInfo(infos)
+            reponse.success(mapOf("totalMo" to (infos.totalMem / (1024 * 1024)).toInt(), "petit" to (gestion?.isLowRamDevice ?: false)))
+        }
     }
 
     // Canaux de notification (Android 8+) : le serveur envoie channel_id = type du message.
