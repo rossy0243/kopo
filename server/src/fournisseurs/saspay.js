@@ -4,7 +4,7 @@
 //   POST {base}/payments/softpay/   (Authorization: Bearer sk_…, Idempotency-Key)  → { id, status, checkout_url? }
 //       la demande part sur le téléphone du joueur ; certains réseaux renvoient plutôt une page de paiement (checkout_url)
 //   GET  {base}/payments/{id}/verify/  → { status, amount, currency }   (seule source de vérité)
-//   GET  {base}/networks/?country=CD   → les réseaux mobile money de la RDC et leur code
+//   GET  {base}/networks/?page_size=100 → tous les réseaux (paginé, sans filtre par pays) ; ceux de la RDC finissent en _cd
 //   Webhook (créé dans le tableau de bord SasPay) : { event: 'transaction.…', data: { id, status, amount, currency } },
 //       signé : X-Webhook-Signature = HMAC-SHA256 hex de « {X-Webhook-Timestamp}.{corps brut} », horodatage à 5 min près.
 //   Réponses parfois enveloppées : { success: true, data: {…}, code: 200 }.
@@ -88,17 +88,15 @@ function creer(env = process.env, { fetch: fetch_ = globalThis.fetch } = {}) {
     return pays.includes('CD') || /(^|[_-])cd$/i.test(String(n.code || n.slug || ''));
   };
   async function lireReseaux() {
-    let l;
-    try { l = liste(await appel('GET', '/networks/?country=CD')); } catch (e) {
-      if (e.statutHttp !== 400) throw e;
-      l = []; // filtre refusé : toute la liste, page par page, triée ici
-      let chemin = '/networks/';
-      for (let i = 0; i < 10 && chemin; i++) {
-        const b = await appel('GET', chemin);
-        l.push(...liste(b));
-        const suite = deballer(b).next;
-        chemin = typeof suite === 'string' && suite.startsWith(base) ? suite.slice(base.length) : null;
-      }
+    // La doc n'offre aucun filtre ?country= (il serait ignoré : 1re page seulement, 20 réseaux de tous pays).
+    // On lit donc toute la liste, 100 par page, et on trie ici.
+    const l = [];
+    let chemin = '/networks/?page_size=100';
+    for (let i = 0; i < 10 && chemin; i++) {
+      const b = await appel('GET', chemin);
+      l.push(...liste(b));
+      const suite = deballer(b).next;
+      chemin = typeof suite === 'string' && suite.startsWith(base) ? suite.slice(base.length) : null;
     }
     // Plusieurs réseaux possibles pour un opérateur (francs ou dollars, actif ou non, carte…) : on préfère
     // l'actif, en francs congolais, de paiement (pas de retrait).
