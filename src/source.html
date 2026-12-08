@@ -2553,8 +2553,10 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     } catch (e) {
       clearTimeout(reveil);
       if (facon.reconnexion && facon.code) return entrerServeur(nom, { code: facon.code, taille: facon.taille });
-      const m = String((e && e.message) || e);
-      const texte = /no rooms found|not found/i.test(m) ? 'Partie introuvable, ou elle a déjà commencé.' : m.includes('locked') ? 'La partie a déjà commencé.' : m || 'Connexion impossible.';
+      // Connexion coupée en route (réseau mobile, serveur qui redémarre) : on réessaie une fois, sans rien dire.
+      if (coupureServeur(e) && !facon.reessai) { await new Promise((r) => setTimeout(r, 1500)); if ($('ecranConnexion').hidden) return; return entrerServeur(nom, Object.assign({}, facon, { reessai: true })); }
+      const m = String((e && e.message) || '');
+      const texte = coupureServeur(e) ? 'Connexion au serveur interrompue. Vérifie ton réseau et réessaie.' : /no rooms found|not found/i.test(m) ? 'Partie introuvable, ou elle a déjà commencé.' : m.includes('locked') ? 'La partie a déjà commencé.' : m && m !== 'reconnexion' ? m : 'Connexion impossible. Réessaie.';
       if (/Connecte-toi avec Google/.test(m)) { quitter(); return fenetreJouerEnLigne(); }
       if (/Compte inconnu|Connexion requise/.test(m)) {
         stock.effacer('kopo-compte-serveur');
@@ -2563,6 +2565,16 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       }
       quitter(); toast(texte, 'echec');
     }
+  }
+
+  // Colyseus rejette par un « ServerError » sans message (ou avec un code WebSocket < 4000) quand la connexion
+  // tombe avant d'entrer dans la salle ; fetch rejette par « Load failed » (iPhone) ou « Failed to fetch ».
+  // Ce texte brut ne doit jamais arriver au joueur.
+  function coupureServeur(e) {
+    if (!e) return false;
+    const m = String(e.message || '');
+    if (e.name === 'ServerError' && (!m || !(e.code >= 4000))) return true;
+    return /^(Load failed|Failed to fetch|NetworkError|Network request failed)/i.test(m);
   }
 
   // Déjà assis à cette table (page fermée par erreur, réseau perdu, jeton de reconnexion expiré) :
