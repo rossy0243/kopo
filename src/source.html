@@ -2916,8 +2916,11 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     if (logo.lastChild.textContent !== nomJeu) { logo.lastChild.textContent = nomJeu; logo.classList.toggle('long', v.jeu === 'inter8'); logo.firstChild.src = v.jeu === 'inter8' ? 'icons/masano-logo.svg' : 'icons/kopo-logo.svg'; }
     garderEcranAllume();
     vocal.maj(v);
-    // L'hôte éliminé a laissé la main : toute la table le sait.
-    if (ancienne && ancienne.code === v.code && ancienne.hote !== v.hote && v.etat !== 'salon' && (v.elimines || []).includes(ancienne.hote))
+    // L'hôte éliminé a laissé la main, ou l'hôte parti (déconnecté) l'a perdue : toute la table le sait.
+    const hoteParti = ancienne && ancienne.code === v.code && ancienne.hote !== v.hote && ancienne.hote !== v.moi && !(v.joueurs || []).some((j) => j.id === ancienne.hote && j.connecte !== false);
+    if (hoteParti)
+      toast(v.hote === v.moi ? `${nom(ancienne, ancienne.hote)} n'est plus là : tu es l'hôte.` : `${nom(ancienne, ancienne.hote)} n'est plus là : ${nom(v, v.hote)} est maintenant l'hôte.`, v.hote === v.moi ? 'succes' : 'info');
+    else if (ancienne && ancienne.code === v.code && ancienne.hote !== v.hote && v.etat !== 'salon' && (v.elimines || []).includes(ancienne.hote))
       toast(v.hote === v.moi ? `${nom(v, ancienne.hote)} te passe la main : tu es l'hôte.` : ancienne.hote === v.moi ? `${nom(v, v.hote)} est maintenant l'hôte.` : `${nom(v, ancienne.hote)} passe la main à ${nom(v, v.hote)}.`, v.hote === v.moi ? 'succes' : 'info');
     // Plus aucun humain en jeu : on peut sauter la fin (de la manche, si on est qualifié pour la suivante).
     $('btnPasserFin').hidden = !v.entreRobots;

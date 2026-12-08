@@ -5064,8 +5064,23 @@ var qrcode = function() {
     if (s.graces) for (const j of Object.keys(s.graces)) s.graces[j] += d;
   }
 
+  // Hôte parti (connexion perdue ou table quittée) : au bout de DELAI_HOTE secondes sans revenir, la main
+  // passe seule à un joueur présent, de préférence encore en jeu, pour que personne ne reste bloqué (lancer,
+  // manche suivante, remplacer un absent…). L'ancien hôte ne la reprend pas en revenant.
+  const DELAI_HOTE = 15;
+  function passerHoteSiAbsent(s) {
+    const h = s.joueurs.find((j) => j.id === s.hote);
+    if (h && h.connecte !== false) return false;
+    if (h && h.deconnecteA != null && s.horloge() - h.deconnecteA < DELAI_HOTE * 1000) return false;
+    const presents = s.joueurs.filter((j) => !j.robot && j.connecte !== false);
+    if (!presents.length) return false;
+    s.hote = (presents.find((j) => s.restants.includes(j.id)) || presents[0]).id;
+    return true;
+  }
+
   function tic(s) {
     if (s.enPause) return false;
+    if (passerHoteSiAbsent(s)) return true;
     if (s.etat === 'salon' && s.publique) {
       if (s.joueurs.length >= s.taille) { lancer(s); return true; }
       return false;
@@ -5243,6 +5258,7 @@ var qrcode = function() {
           revenu(s, id);
           if (joueur.robot && joueur.remplace) { joueur.robot = false; joueur.remplace = false; } // le joueur reprend sa place
           joueur.connecte = true;
+          delete joueur.deconnecteA;
           if (typeof msg.peerId === 'string') joueur.peerId = msg.peerId.slice(0, 64);
           if (msg.nom && s.etat === 'salon') joueur.nom = nettoyerNom(msg.nom);
           return { ok: true };
@@ -5413,13 +5429,14 @@ var qrcode = function() {
     }
   }
 
-  function deconnecter(s, id) {
+  // volontaire : le joueur a quitté la table (pas une coupure) ; s'il était l'hôte, la main passe tout de suite.
+  function deconnecter(s, id, volontaire) {
     const j = s.joueurs.find((x) => x.id === id);
-    if (j && !j.robot) j.connecte = false;
+    if (j && !j.robot) { j.connecte = false; j.deconnecteA = volontaire ? null : s.horloge(); }
   }
   function reconnecter(s, id) {
     const j = s.joueurs.find((x) => x.id === id);
-    if (j && !j.robot) { j.connecte = true; revenu(s, id); }
+    if (j && !j.robot) { j.connecte = true; delete j.deconnecteA; revenu(s, id); }
   }
 
   // Remplace les identifiants par les pseudos dans le journal.
@@ -5487,11 +5504,11 @@ var qrcode = function() {
     const s = JSON.parse(texte);
     s.rng = rng || hasardFort();
     s.horloge = Date.now;
-    s.joueurs.forEach((j) => (j.connecte = !!j.robot));
+    s.joueurs.forEach((j) => { j.connecte = !!j.robot; if (!j.robot) j.deconnecteA = s.horloge(); });
     return s;
   }
 
-  const KopoSalle = { MIN, MAX, hasardManche, placerDonne, DELAIS, PAUSE_ROBOT, DUREES, creerSalle, rendrePublique, choixRobot, NIVEAUX_ROBOTS, PLAGES_FORCE, forceRobots, niveauDuRobot, robotGentil, robotNormal, robotFort, reconnecter, DELAI_ABSENT, RAPIDE, BORNES_RYTHME, appliquerRythme, entreRobots, tic, coupAutomatique, recevoir, deconnecter, vue, exporter, importer };
+  const KopoSalle = { MIN, MAX, hasardManche, placerDonne, DELAIS, PAUSE_ROBOT, DUREES, creerSalle, rendrePublique, choixRobot, NIVEAUX_ROBOTS, PLAGES_FORCE, forceRobots, niveauDuRobot, robotGentil, robotNormal, robotFort, reconnecter, DELAI_ABSENT, DELAI_HOTE, RAPIDE, BORNES_RYTHME, appliquerRythme, entreRobots, tic, coupAutomatique, recevoir, deconnecter, vue, exporter, importer };
   if (typeof module !== 'undefined' && module.exports) module.exports = KopoSalle;
   else root.KopoSalle = KopoSalle;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -6555,8 +6572,23 @@ var qrcode = function() {
     if (s.graces) for (const j of Object.keys(s.graces)) s.graces[j] += d;
   }
 
+  // Hôte parti (connexion perdue ou table quittée) : au bout de DELAI_HOTE secondes sans revenir, la main
+  // passe seule à un joueur présent, de préférence encore en jeu, pour que personne ne reste bloqué (lancer,
+  // manche suivante, remplacer un absent…). L'ancien hôte ne la reprend pas en revenant.
+  const DELAI_HOTE = 15;
+  function passerHoteSiAbsent(s) {
+    const h = s.joueurs.find((j) => j.id === s.hote);
+    if (h && h.connecte !== false) return false;
+    if (h && h.deconnecteA != null && s.horloge() - h.deconnecteA < DELAI_HOTE * 1000) return false;
+    const presents = s.joueurs.filter((j) => !j.robot && j.connecte !== false);
+    if (!presents.length) return false;
+    s.hote = (presents.find((j) => s.restants.includes(j.id)) || presents[0]).id;
+    return true;
+  }
+
   function tic(s) {
     if (s.enPause) return false;
+    if (passerHoteSiAbsent(s)) return true;
     // Fin des 3 s pour annoncer : le bouton « Contester » apparaît chez les autres (la vue change).
     const finies = Object.keys(s.graces || {}).filter((j) => s.horloge() >= s.graces[j]);
     finies.forEach((j) => delete s.graces[j]);
@@ -6798,6 +6830,7 @@ var qrcode = function() {
           revenu(s, id);
           if (joueur.robot && joueur.remplace) { joueur.robot = false; joueur.remplace = false; }
           joueur.connecte = true;
+          delete joueur.deconnecteA;
           if (typeof msg.peerId === 'string') joueur.peerId = msg.peerId.slice(0, 64);
           if (msg.nom && s.etat === 'salon') joueur.nom = nettoyerNom(msg.nom);
           return { ok: true };
@@ -6987,13 +7020,14 @@ var qrcode = function() {
     }
   }
 
-  function deconnecter(s, id) {
+  // volontaire : le joueur a quitté la table (pas une coupure) ; s'il était l'hôte, la main passe tout de suite.
+  function deconnecter(s, id, volontaire) {
     const j = s.joueurs.find((x) => x.id === id);
-    if (j && !j.robot) j.connecte = false;
+    if (j && !j.robot) { j.connecte = false; j.deconnecteA = volontaire ? null : s.horloge(); }
   }
   function reconnecter(s, id) {
     const j = s.joueurs.find((x) => x.id === id);
-    if (j && !j.robot) { j.connecte = true; revenu(s, id); }
+    if (j && !j.robot) { j.connecte = true; delete j.deconnecteA; revenu(s, id); }
   }
 
   function journalLisible(s, m) {
@@ -7089,7 +7123,7 @@ var qrcode = function() {
     const s = JSON.parse(texte);
     s.rng = rng || hasardFort();
     s.horloge = Date.now;
-    s.joueurs.forEach((j) => (j.connecte = !!j.robot));
+    s.joueurs.forEach((j) => { j.connecte = !!j.robot; if (!j.robot) j.deconnecteA = s.horloge(); });
     // Partie enregistrée avant l'option J retour : le délire se jouait avec.
     if (s.jRetour === undefined) s.jRetour = s.mode === 'delire';
     if (s.manche && s.manche.jRetour === undefined) s.manche.jRetour = s.manche.mode === 'delire';
@@ -7099,7 +7133,7 @@ var qrcode = function() {
     return s;
   }
 
-  const Inter8Salle = { JEU, MIN, MAX, MODES, FORMULES, TOTAUX_CAHIER, TOTAL_CAHIER, totalCahierPour, DELAIS, PAUSE_ROBOT, DUREES, DELAI_ABSENT, DELAI_ANNONCE, RAPIDE, BORNES_RYTHME, appliquerRythme, entreRobots, NIVEAUX_ROBOTS, PLAGES_FORCE, forceRobots, niveauDuRobot, creerSalle, rendrePublique, choixRobot, reconnecter, tic, coupAutomatique, recevoir, deconnecter, vue, exporter, importer };
+  const Inter8Salle = { JEU, MIN, MAX, MODES, FORMULES, TOTAUX_CAHIER, TOTAL_CAHIER, totalCahierPour, DELAIS, PAUSE_ROBOT, DUREES, DELAI_ABSENT, DELAI_HOTE, DELAI_ANNONCE, RAPIDE, BORNES_RYTHME, appliquerRythme, entreRobots, NIVEAUX_ROBOTS, PLAGES_FORCE, forceRobots, niveauDuRobot, creerSalle, rendrePublique, choixRobot, reconnecter, tic, coupAutomatique, recevoir, deconnecter, vue, exporter, importer };
   if (enNode) module.exports = Inter8Salle;
   else root.Inter8Salle = Inter8Salle;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -8334,7 +8368,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = 'dc43759f9850'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = '03d102879593'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -9095,8 +9129,11 @@ svg .vb { transform-box: view-box; }
     if (logo.lastChild.textContent !== nomJeu) { logo.lastChild.textContent = nomJeu; logo.classList.toggle('long', v.jeu === 'inter8'); logo.firstChild.src = v.jeu === 'inter8' ? 'icons/masano-logo.svg' : 'icons/kopo-logo.svg'; }
     garderEcranAllume();
     vocal.maj(v);
-    // L'hôte éliminé a laissé la main : toute la table le sait.
-    if (ancienne && ancienne.code === v.code && ancienne.hote !== v.hote && v.etat !== 'salon' && (v.elimines || []).includes(ancienne.hote))
+    // L'hôte éliminé a laissé la main, ou l'hôte parti (déconnecté) l'a perdue : toute la table le sait.
+    const hoteParti = ancienne && ancienne.code === v.code && ancienne.hote !== v.hote && ancienne.hote !== v.moi && !(v.joueurs || []).some((j) => j.id === ancienne.hote && j.connecte !== false);
+    if (hoteParti)
+      toast(v.hote === v.moi ? `${nom(ancienne, ancienne.hote)} n'est plus là : tu es l'hôte.` : `${nom(ancienne, ancienne.hote)} n'est plus là : ${nom(v, v.hote)} est maintenant l'hôte.`, v.hote === v.moi ? 'succes' : 'info');
+    else if (ancienne && ancienne.code === v.code && ancienne.hote !== v.hote && v.etat !== 'salon' && (v.elimines || []).includes(ancienne.hote))
       toast(v.hote === v.moi ? `${nom(v, ancienne.hote)} te passe la main : tu es l'hôte.` : ancienne.hote === v.moi ? `${nom(v, v.hote)} est maintenant l'hôte.` : `${nom(v, ancienne.hote)} passe la main à ${nom(v, v.hote)}.`, v.hote === v.moi ? 'succes' : 'info');
     // Plus aucun humain en jeu : on peut sauter la fin (de la manche, si on est qualifié pour la suivante).
     $('btnPasserFin').hidden = !v.entreRobots;

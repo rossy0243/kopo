@@ -297,8 +297,23 @@
     if (s.graces) for (const j of Object.keys(s.graces)) s.graces[j] += d;
   }
 
+  // Hôte parti (connexion perdue ou table quittée) : au bout de DELAI_HOTE secondes sans revenir, la main
+  // passe seule à un joueur présent, de préférence encore en jeu, pour que personne ne reste bloqué (lancer,
+  // manche suivante, remplacer un absent…). L'ancien hôte ne la reprend pas en revenant.
+  const DELAI_HOTE = 15;
+  function passerHoteSiAbsent(s) {
+    const h = s.joueurs.find((j) => j.id === s.hote);
+    if (h && h.connecte !== false) return false;
+    if (h && h.deconnecteA != null && s.horloge() - h.deconnecteA < DELAI_HOTE * 1000) return false;
+    const presents = s.joueurs.filter((j) => !j.robot && j.connecte !== false);
+    if (!presents.length) return false;
+    s.hote = (presents.find((j) => s.restants.includes(j.id)) || presents[0]).id;
+    return true;
+  }
+
   function tic(s) {
     if (s.enPause) return false;
+    if (passerHoteSiAbsent(s)) return true;
     if (s.etat === 'salon' && s.publique) {
       if (s.joueurs.length >= s.taille) { lancer(s); return true; }
       return false;
@@ -476,6 +491,7 @@
           revenu(s, id);
           if (joueur.robot && joueur.remplace) { joueur.robot = false; joueur.remplace = false; } // le joueur reprend sa place
           joueur.connecte = true;
+          delete joueur.deconnecteA;
           if (typeof msg.peerId === 'string') joueur.peerId = msg.peerId.slice(0, 64);
           if (msg.nom && s.etat === 'salon') joueur.nom = nettoyerNom(msg.nom);
           return { ok: true };
@@ -646,13 +662,14 @@
     }
   }
 
-  function deconnecter(s, id) {
+  // volontaire : le joueur a quitté la table (pas une coupure) ; s'il était l'hôte, la main passe tout de suite.
+  function deconnecter(s, id, volontaire) {
     const j = s.joueurs.find((x) => x.id === id);
-    if (j && !j.robot) j.connecte = false;
+    if (j && !j.robot) { j.connecte = false; j.deconnecteA = volontaire ? null : s.horloge(); }
   }
   function reconnecter(s, id) {
     const j = s.joueurs.find((x) => x.id === id);
-    if (j && !j.robot) { j.connecte = true; revenu(s, id); }
+    if (j && !j.robot) { j.connecte = true; delete j.deconnecteA; revenu(s, id); }
   }
 
   // Remplace les identifiants par les pseudos dans le journal.
@@ -720,11 +737,11 @@
     const s = JSON.parse(texte);
     s.rng = rng || hasardFort();
     s.horloge = Date.now;
-    s.joueurs.forEach((j) => (j.connecte = !!j.robot));
+    s.joueurs.forEach((j) => { j.connecte = !!j.robot; if (!j.robot) j.deconnecteA = s.horloge(); });
     return s;
   }
 
-  const KopoSalle = { MIN, MAX, hasardManche, placerDonne, DELAIS, PAUSE_ROBOT, DUREES, creerSalle, rendrePublique, choixRobot, NIVEAUX_ROBOTS, PLAGES_FORCE, forceRobots, niveauDuRobot, robotGentil, robotNormal, robotFort, reconnecter, DELAI_ABSENT, RAPIDE, BORNES_RYTHME, appliquerRythme, entreRobots, tic, coupAutomatique, recevoir, deconnecter, vue, exporter, importer };
+  const KopoSalle = { MIN, MAX, hasardManche, placerDonne, DELAIS, PAUSE_ROBOT, DUREES, creerSalle, rendrePublique, choixRobot, NIVEAUX_ROBOTS, PLAGES_FORCE, forceRobots, niveauDuRobot, robotGentil, robotNormal, robotFort, reconnecter, DELAI_ABSENT, DELAI_HOTE, RAPIDE, BORNES_RYTHME, appliquerRythme, entreRobots, tic, coupAutomatique, recevoir, deconnecter, vue, exporter, importer };
   if (typeof module !== 'undefined' && module.exports) module.exports = KopoSalle;
   else root.KopoSalle = KopoSalle;
 })(typeof window !== 'undefined' ? window : globalThis);
