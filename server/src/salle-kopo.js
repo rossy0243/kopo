@@ -343,7 +343,7 @@ class SalleKopo extends Room {
     if (!id) return;
     // Ancienne connexion d'un joueur revenu entre-temps (page rouverte, autre appareil) : sa place est déjà reprise.
     if (this.clientsParId.get(id) !== client) return;
-    this.S.deconnecter(this.salle, id);
+    this.S.deconnecter(this.salle, id, volontaire);
     if (this.jour && volontaire) { this.terminerJour({ parti: true }); return; } // quitter = le score s'arrête là
     if (this.fl && volontaire) { if (!this.fl.termine) this.terminerFleuve({ parti: true }); return; } // quitter l'étape = échec
     if (volontaire && this.partie && this.salle.etat !== 'salon') this.partie.abandons.add(id);
