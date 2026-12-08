@@ -1117,5 +1117,36 @@ test('Toucher la table contre les robots : le pli ou le compte à rebours passe 
   assert.ok(!SP.recevoir(d, 'p1', { type: 'passerPause' }).ok);
 });
 
+test("L'hôte déconnecté : la main passe seule à un joueur présent après le délai", () => {
+  let t = 1000;
+  const s = S.creerSalle('HOTE');
+  s.horloge = () => t;
+  S.recevoir(s, 'p1', { type: 'rejoindre', nom: 'A' }); S.recevoir(s, 'p2', { type: 'rejoindre', nom: 'B' }); S.recevoir(s, 'p3', { type: 'rejoindre', nom: 'C' });
+  assert.strictEqual(s.hote, 'p1');
+  // Coupure courte : l'hôte revient à temps, il garde la main.
+  S.deconnecter(s, 'p1');
+  t += (S.DELAI_HOTE - 1) * 1000; S.tic(s);
+  assert.strictEqual(s.hote, 'p1');
+  S.reconnecter(s, 'p1');
+  t += 60000; S.tic(s);
+  assert.strictEqual(s.hote, 'p1');
+  // Coupure longue dans le salon : le suivant présent peut lancer.
+  S.deconnecter(s, 'p1');
+  t += S.DELAI_HOTE * 1000; assert.strictEqual(S.tic(s), true);
+  assert.strictEqual(s.hote, 'p2');
+  assert.strictEqual(S.vue(s, 'p3').hote, 'p2');
+  assert.ok(S.recevoir(s, 'p2', { type: 'lancer' }).ok);
+  // Pendant la partie, l'hôte qui quitte la table la laisse tout de suite à un joueur encore en jeu.
+  S.reconnecter(s, 'p1');
+  S.deconnecter(s, 'p2', true);
+  assert.strictEqual(S.tic(s), true);
+  assert.ok(['p1', 'p3'].includes(s.hote));
+  // Plus aucun humain présent : l'hôte ne change pas.
+  const h = s.hote;
+  S.deconnecter(s, 'p1', true); S.deconnecter(s, 'p3', true);
+  S.tic(s);
+  assert.strictEqual(s.hote, h);
+});
+
 console.log(`\n${ok} tests réussis, ${ko} en échec.`);
 process.exit(ko ? 1 : 0);

@@ -206,9 +206,17 @@ class App extends ChangeNotifier {
   String nouveauCode() { final r = math.Random(); return List.generate(4, (_) => lettresCode[r.nextInt(lettresCode.length)]).join(); }
 
   // Une pastille en bas de l'écran (en haut pendant une partie) : succès = vert, alerte = ambre, échec = rouge, info = neutre.
-  /// L'hôte éliminé a laissé la main : toute la table le sait (comme sur le site).
+  /// L'hôte éliminé a laissé la main, ou l'hôte parti (déconnecté) l'a perdue : toute la table le sait (comme sur le site).
   void _toastNouvelHote(Vue? avant, Vue v) {
-    if (avant == null || avant['code'] != v['code'] || avant['hote'] == v['hote'] || v['etat'] == 'salon') return;
+    if (avant == null || avant['code'] != v['code'] || avant['hote'] == v['hote']) return;
+    final joueurs = (v['joueurs'] as List?) ?? const [];
+    final parti = avant['hote'] != v['moi'] && !joueurs.any((j) => j is Map && j['id'] == avant['hote'] && j['connecte'] != false);
+    if (parti) {
+      if (v['hote'] == v['moi']) { toast("${nomDe(avant, avant['hote'])} n'est plus là : tu es l'hôte.", Niv.succes); }
+      else { toast("${nomDe(avant, avant['hote'])} n'est plus là : ${nomDe(v, v['hote'])} est maintenant l'hôte."); }
+      return;
+    }
+    if (v['etat'] == 'salon') return;
     if (!((v['elimines'] as List?) ?? const []).contains(avant['hote'])) return;
     if (v['hote'] == v['moi']) { toast("${nomDe(v, avant['hote'])} te passe la main : tu es l'hôte.", Niv.succes); }
     else if (avant['hote'] == v['moi']) { toast("${nomDe(v, v['hote'])} est maintenant l'hôte."); }
