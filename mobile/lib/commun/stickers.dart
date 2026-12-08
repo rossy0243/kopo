@@ -26,6 +26,24 @@ class Stickers {
   static const max = 6;
 }
 
+/// Le siège (ou la ligne du salon) d'un joueur qui envoie un sticker s'allume en laiton, comme sur le site.
+class HaloSticker extends StatelessWidget {
+  final bool actif;
+  final double rayon;
+  final Widget child;
+  const HaloSticker({super.key, required this.actif, this.rayon = 10, required this.child});
+  @override
+  Widget build(BuildContext context) {
+    if (!actif) return child;
+    // Liseré laiton par-dessus (une ombre floue déborderait sous le siège et le teinterait).
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(rayon), border: Border.all(color: K.brass, width: 2)),
+      child: child,
+    );
+  }
+}
+
 /// Image d'un sticker ; grisée quand il est verrouillé.
 class StickerImage extends StatelessWidget {
   final String id;

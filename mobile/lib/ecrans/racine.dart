@@ -463,9 +463,62 @@ class CalqueEffets extends StatelessWidget {
     return LayoutBuilder(builder: (context, c) {
       final enfants = <Widget>[];
       final places = <Offset>[];
+      final ref = (context.findRenderObject() as RenderBox?) ?? racine;
+      Rect? rectDe(GlobalKey k) {
+        try {
+          final b = k.currentContext?.findRenderObject() as RenderBox?;
+          if (b == null || !b.attached || !b.hasSize || ref == null) return null;
+          return b.localToGlobal(Offset.zero, ancestor: ref) & b.size;
+        } catch (_) { return null; } // en train de quitter l'écran
+      }
+      // Règle de foule (11/11) et emplacement revu le 08/12, comme sur le site :
+      // - salon : en grille dans l'espace vide sous la liste des joueurs, la ligne de l'envoyeur s'allume ;
+      // - partie en portrait : entre la table et la main (grille de 3), plus petits s'il manque de place ;
+      // - partie en paysage : sous le siège (joueurs du haut) ou au-dessus (joueurs du bas), écartés s'ils se chevauchent.
+      final stickers = app.effets.where((x) => x.type == 'sticker').toList();
+      final n = stickers.length, portrait = c.maxHeight > c.maxWidth;
+      var taille = n >= 4 ? (portrait ? 92.0 : 70.0) : (portrait ? 104.0 : 92.0);
+      const etiquette = 18.0, marge = 8.0;
+      ({Rect r, int colsMax, bool suitSiege})? zone;
+      if (app.ecran == 'salon') {
+        final l = rectDe(app.cleStListe), b = rectDe(app.cleStBasSalon);
+        if (l != null) zone = (r: Rect.fromLTRB(l.left, l.bottom, l.right, b?.top ?? c.maxHeight), colsMax: 6, suitSiege: false);
+      } else if (app.ecran == 'partie' && portrait) {
+        final t = rectDe(app.cleStTable), m = rectDe(app.cleStMain);
+        if (t != null) zone = (r: Rect.fromLTRB(0, t.bottom, c.maxWidth, m?.top ?? c.maxHeight - MediaQuery.of(context).padding.bottom), colsMax: 3, suitSiege: true);
+      }
+      if (zone != null && zone.r.height < 60) zone = null; // pas la place : on revient aux sièges
+      var cols = 1;
+      if (zone != null && n > 0) {
+        final larg = zone.r.width;
+        cols = math.max(1, math.min(math.min(n > 2 ? zone.colsMax : 2, n), (larg / (taille * .95)).floor()));
+        final lignes = (n / cols).ceil();
+        taille = math.max(48.0, math.min(taille, (zone.r.height - marge * 2) / lignes - etiquette));
+      }
+      final centresX = <double>[];
       for (final e in app.effets) {
         if (e.type == 'tampon') {
           enfants.add(Positioned.fill(child: _Tampon(key: ValueKey(e.id), e: e)));
+          continue;
+        }
+        if (e.type == 'sticker' && zone != null) {
+          final i = stickers.indexOf(e), t = taille, z = zone.r;
+          final pas = z.width / cols, debut = z.left + (z.width - pas * math.min(cols, n)) / 2;
+          final lignes = (n / cols).ceil();
+          final haut = z.top + marge + (zone.suitSiege ? math.max(0.0, (z.height - marge * 2 - lignes * (t + etiquette)) / 2) : 0.0);
+          double cx;
+          int ligne;
+          final siege = e.joueur == null ? null : rectDe(app.cleSiege(e.joueur!));
+          if (zone.suitSiege && cols <= 2 && siege != null) {
+            cx = siege.center.dx;
+            ligne = centresX.where((x) => (x - cx).abs() < 10).length;
+          } else {
+            cx = debut + pas * (i % cols) + pas / 2;
+            ligne = i ~/ cols;
+          }
+          centresX.add(cx);
+          final x = (cx - t / 2).clamp(6.0, math.max(6.0, c.maxWidth - t - 6)).toDouble();
+          enfants.add(Positioned(left: x, top: haut + ligne * (t + etiquette), width: t, child: StickerAnime(key: ValueKey(e.id), id: e.texte, qui: e.sous ?? '', duree: e.duree, taille: t)));
           continue;
         }
         final k = app.clesSieges[e.joueur];
@@ -477,10 +530,8 @@ class CalqueEffets extends StatelessWidget {
         if (ref == null) continue;
         final centre = box.localToGlobal(box.size.center(Offset.zero), ancestor: ref);
         if (e.type == 'sticker') {
-          // Sous le siège (joueurs du haut) ou au-dessus (joueurs du bas) ; plus petits dès 4 à la fois,
-          // écartés vers le centre quand ils se chevauchent (règle de foule du 11/11).
-          final n = app.effets.where((x) => x.type == 'sticker').length;
-          final t = n >= 4 ? 72.0 : 96.0, h = t + 18;
+          // Paysage : sous le siège (joueurs du haut) ou au-dessus (joueurs du bas), écartés vers le centre s'ils se chevauchent.
+          final t = taille, h = t + etiquette;
           final enHaut = centre.dy < c.maxHeight / 2;
           var x = (centre.dx - t / 2).clamp(6.0, math.max(6.0, c.maxWidth - t - 6)).toDouble();
           final y = enHaut ? box.localToGlobal(Offset(0, box.size.height), ancestor: ref).dy + 4 : box.localToGlobal(Offset.zero, ancestor: ref).dy - h - 8;

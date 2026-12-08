@@ -10,6 +10,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../commun/cartes.dart';
 import '../commun/sons.dart';
 import '../commun/theme.dart';
+import '../commun/stickers.dart';
 import '../etat.dart';
 import '../fenetres/cahier.dart';
 import '../fenetres/communes.dart';
@@ -342,6 +343,7 @@ class _PortraitState extends State<_Portrait> {
                 ...grille,
                 const SizedBox(height: 8),
                 Container(
+                  key: app.cleStTable,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(color: const Color(0x38000000), borderRadius: BorderRadius.circular(14), border: Border.all(color: K.line)),
                   child: _CentreTable(v, m, widget.inter, widget.jeJoue, paysage: false, petit: false),
@@ -356,6 +358,7 @@ class _PortraitState extends State<_Portrait> {
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: mq.size.height * .8),
               child: Container(
+                key: app.cleStMain,
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
                 decoration: BoxDecoration(color: const Color(0x0FE2B04A), borderRadius: BorderRadius.circular(14), border: Border.all(color: K.line)),
                 child: SingleChildScrollView(child: bas.zonePortrait(context, hMax: math.max(96 + 60.0, mq.size.height * .36))),
@@ -576,9 +579,13 @@ class _Siege extends StatelessWidget {
     }
     return KeyedSubtree(
       key: app.cleSiege(id),
-      child: Opacity(
-        opacity: sorti ? .55 : 1,
-        child: GestureDetector(onTap: !moi && !robot ? () => ficheJoueur(id, (j['nom'] ?? '').toString()) : null, child: contenu),
+      child: HaloSticker(
+        actif: app.envoieSticker(id),
+        rayon: paysage ? 12 : 8,
+        child: Opacity(
+          opacity: sorti ? .55 : 1,
+          child: GestureDetector(onTap: !moi && !robot ? () => ficheJoueur(id, (j['nom'] ?? '').toString()) : null, child: contenu),
+        ),
       ),
     );
   }
