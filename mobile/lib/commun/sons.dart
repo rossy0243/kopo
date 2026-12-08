@@ -23,6 +23,14 @@ class Sons {
     'elimine', 'victoire', 'defaite', 'chat', 'clic', 'essai',
   };
 
+  /// Copie les bruitages hors de l'appli une fois pour toutes, au calme après le démarrage : sinon le premier de chaque son
+  /// était copié pendant la partie, au moment de le jouer (son en retard, petite saccade).
+  static Future<void> precharger() async {
+    try {
+      await AudioCache.instance.loadAll([for (final n in noms) 'sons/$n.wav', 'sons/qualifie_moi.wav', 'sons/elimine_moi.wav']);
+    } catch (_) {}
+  }
+
   static AudioPlayer _lecteur() {
     if (_lecteurs.length < 6) {
       final p = AudioPlayer()..setReleaseMode(ReleaseMode.stop);

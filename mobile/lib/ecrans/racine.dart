@@ -456,7 +456,9 @@ class FilChat extends StatelessWidget {
 class CalqueEffets extends StatelessWidget {
   const CalqueEffets({super.key});
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(valueListenable: app.versionEffets, builder: (context, _, _) => _calque(context));
+
+  Widget _calque(BuildContext context) {
     final racine = context.findRenderObject() as RenderBox?;
     return LayoutBuilder(builder: (context, c) {
       final enfants = <Widget>[];
