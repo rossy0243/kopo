@@ -47,10 +47,11 @@ class Google {
   static bool get _iPhone => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
   /// supabaseUrl : config.google (l'origine du projet Supabase).
+  /// prompt=select_account : Google montre toujours le choix du compte (pour changer de compte après « Se déconnecter »).
   static Future<void> connecter(String supabaseUrl) async {
     final origine = Uri.parse(supabaseUrl).origin;
     final retour = kIsWeb ? Uri.base.replace(fragment: '', query: '').toString() : retourAppli;
-    final url = Uri.parse('$origine/auth/v1/authorize?provider=google&redirect_to=${Uri.encodeComponent(retour)}');
+    final url = Uri.parse('$origine/auth/v1/authorize?provider=google&prompt=select_account&redirect_to=${Uri.encodeComponent(retour)}');
     final ok = await launchUrl(url, mode: kIsWeb ? LaunchMode.platformDefault : (_iPhone ? LaunchMode.inAppBrowserView : LaunchMode.externalApplication), webOnlyWindowName: kIsWeb ? '_self' : null);
     if (!ok) app.toast("Impossible d'ouvrir la connexion Google.", Niv.echec);
   }
