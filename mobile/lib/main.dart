@@ -21,6 +21,7 @@ Future<void> main() async {
   Google.brancher();
   Push.initialiser().then((_) => Push.demanderAuDemarrage());
   app.demarrer();
+  Future.delayed(const Duration(seconds: 4), Sons.precharger);
 }
 
 class Masano extends StatefulWidget {

@@ -247,10 +247,12 @@ class App extends ChangeNotifier {
     if (sansAnim) return;
     _ajouterEffet(Effet('tampon', texte: texte, sous: sous, duree: 1900));
   }
+  /// Les bulles, tampons et stickers ne redessinent que leur calque (CalqueEffets), pas tout l'écran.
+  final versionEffets = ValueNotifier(0);
   void _ajouterEffet(Effet e) {
     effets.add(e);
-    Timer(Duration(milliseconds: e.delai + e.duree + 100), () { effets.remove(e); maj(); });
-    maj();
+    Timer(Duration(milliseconds: e.delai + e.duree + 100), () { if (effets.remove(e)) versionEffets.value++; });
+    versionEffets.value++;
   }
 
   // ---------------------------------------------------------------- réglages
@@ -989,6 +991,7 @@ class App extends ChangeNotifier {
     fenetre = null;
     bandeau = null;
     effets.clear();
+    versionEffets.value++;
     if (versAccueil) { afficherAccueil(); } else { maj(); }
   }
 
