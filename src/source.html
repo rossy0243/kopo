@@ -2534,6 +2534,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     if (!facon.reconnexion && !facon.matchJour && !facon.fleuve && await exigerGoogle()) return; // reprendre sa place reste permis
     afficherConnexion(facon.fleuve ? 'Mise à l\'eau de la pirogue…' : facon.matchJour ? 'Préparation du Match du jour…' : facon.taille ? `Recherche d'une ${facon.mise ? 'table ' + (NIVEAUX_MISE.find((x) => x[0] === facon.mise) || [])[1] : 'salle'} de ${facon.taille}…` : facon.code ? 'Connexion à la partie ' + facon.code + '…' : 'Ouverture de la partie…');
     let room;
+    const debut = Date.now();
     // L'hébergeur gratuit endort le serveur après un moment sans joueurs : le réveil prend jusqu'à une minute.
     const reveil = setTimeout(() => afficherConnexion('Réveil du serveur, ça peut prendre jusqu\'à une minute…'), 6000);
     try {
@@ -2553,10 +2554,18 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     } catch (e) {
       clearTimeout(reveil);
       if (facon.reconnexion && facon.code) return entrerServeur(nom, { code: facon.code, taille: facon.taille });
-      // Connexion coupée en route (réseau mobile, serveur qui redémarre) : on réessaie une fois, sans rien dire.
-      if (coupureServeur(e) && !facon.reessai) { await new Promise((r) => setTimeout(r, 1500)); if ($('ecranConnexion').hidden) return; return entrerServeur(nom, Object.assign({}, facon, { reessai: true })); }
+      // Connexion coupée en route (réseau mobile lent, serveur qui redémarre) : on réessaie deux fois, sans rien dire,
+      // en laissant au réseau un peu plus de temps à chaque fois.
+      const essai = facon.essai || 0;
+      if (coupureServeur(e) && essai < 2) { await new Promise((r) => setTimeout(r, essai ? 4000 : 1500)); if ($('ecranConnexion').hidden) return; return entrerServeur(nom, Object.assign({}, facon, { essai: essai + 1, debut: facon.debut || debut })); }
       const m = String((e && e.message) || '');
-      const texte = coupureServeur(e) ? 'Connexion au serveur interrompue. Vérifie ton réseau et réessaie.' : /no rooms found|not found/i.test(m) ? 'Partie introuvable, ou elle a déjà commencé.' : m.includes('locked') ? 'La partie a déjà commencé.' : m && m !== 'reconnexion' ? m : 'Connexion impossible. Réessaie.';
+      let texte = /no rooms found|not found/i.test(m) ? 'Partie introuvable, ou elle a déjà commencé.' : m.includes('locked') ? 'La partie a déjà commencé.' : m && m !== 'reconnexion' ? m : 'Connexion impossible. Réessaie.';
+      if (coupureServeur(e)) {
+        // Trois essais ratés : on cherche où ça lâche, pour dire au joueur quoi faire (et le noter au tableau de bord).
+        afficherConnexion('Vérification de ta connexion…');
+        texte = await diagnosticConnexion(e, { essais: essai + 1, duree: Date.now() - (facon.debut || debut), salle: facon.fleuve ? 'fleuve' : facon.matchJour ? 'kopo-jour' : facon.jeu || 'kopo' });
+        if ($('ecranConnexion').hidden) return;
+      }
       if (/Connecte-toi avec Google/.test(m)) { quitter(); return fenetreJouerEnLigne(); }
       if (/Compte inconnu|Connexion requise/.test(m)) {
         stock.effacer('kopo-compte-serveur');
@@ -2575,6 +2584,32 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     const m = String(e.message || '');
     if (e.name === 'ServerError' && (!m || !(e.code >= 4000))) return true;
     return /^(Load failed|Failed to fetch|NetworkError|Network request failed)/i.test(m);
+  }
+
+  // Une partie en ligne n'a pas pu s'ouvrir après trois essais. Le site, les pièces et le Fleuve passent par HTTP,
+  // mais une partie a besoin d'une WebSocket : certains réseaux mobiles, VPN, bloqueurs de pubs (Safari : bloqueurs
+  // de contenu) ou proxys la coupent. On ouvre une WebSocket d'essai sur le serveur : si elle ne s'ouvre pas,
+  // c'est le réseau ou l'appareil du joueur. On le lui dit clairement, et on l'envoie au Journal du tableau de bord.
+  function sondeWebSocket() {
+    return new Promise((ok) => {
+      let ws = null, fini = false, minuteur = null;
+      const fin = (r) => { if (fini) return; fini = true; clearTimeout(minuteur); try { ws && ws.close(); } catch (e) {} ok(r); };
+      minuteur = setTimeout(() => fin('bloquee'), 12000);
+      try { ws = new WebSocket(SERVEUR.replace(/^http/, 'ws') + '/sonde/sonde?sessionId=sonde'); } catch (e) { return fin('inconnue'); }
+      ws.onopen = () => fin('ok'); // le serveur accepte puis referme aussitôt (aucune salle « sonde ») : la WebSocket passe
+      ws.onerror = () => fin('bloquee');
+      ws.onclose = () => fin('bloquee');
+    });
+  }
+  async function diagnosticConnexion(e, infos) {
+    const etape = e && e.name === 'ServerError' ? (e.message ? 'refus' : 'websocket') : 'http';
+    const sonde = etape === 'http' ? null : await sondeWebSocket();
+    const ref = etape === 'http' ? 'H' : etape === 'refus' ? 'R' : sonde === 'ok' ? 'W1' : 'W0';
+    const c = compteLocal();
+    if (c) fetch(c.serveur + '/api/connexion-ratee', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.jeton }, body: JSON.stringify(Object.assign({ etape, sonde, code: e && e.code != null ? e.code : null, message: e && e.message }, infos)) }).catch(() => {});
+    if (etape === 'http') return `Connexion au serveur interrompue. Vérifie ton réseau et réessaie. (réf. ${ref})`;
+    if (sonde === 'bloquee') return `Ton réseau ou ton téléphone bloque les parties en direct. Essaie en Wi-Fi, coupe le VPN ou le bloqueur de pubs, ou joue dans l'appli Masano. (réf. ${ref})`;
+    return `La table n'a pas répondu à temps (réseau lent). Réessaie dans un instant. (réf. ${ref})`;
   }
 
   // Déjà assis à cette table (page fermée par erreur, réseau perdu, jeton de reconnexion expiré) :

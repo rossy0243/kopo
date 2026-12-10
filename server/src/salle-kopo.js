@@ -31,6 +31,9 @@ class SalleKopo extends Room {
   static services = null;
 
   onCreate(options = {}) {
+    // Réseau mobile lent : 15 s (par défaut) entre la place réservée en HTTP et l'ouverture de la WebSocket, c'est parfois
+    // trop court en 3G/4G chargée ; la place expirait et le joueur voyait « Connexion au serveur interrompue ».
+    this.setSeatReservationTime(45);
     // Entraînement (salles « entrainement ») : un joueur seul contre des robots, Kopo ou Inter (8) selon options.jeu.
     // Pour les applis qui ne font pas tourner le moteur sur le téléphone (appli Flutter). Sans compte Google,
     // sans pièces, sans ligue, sans XP de parcours : comme « Contre les robots » sur le site.

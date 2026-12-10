@@ -789,6 +789,7 @@ class App extends ChangeNotifier {
                     ? 'Connexion à la partie ${facon['code']}…'
                     : 'Ouverture de la partie…');
     final reveil = Timer(const Duration(seconds: 6), () { if (ecran == 'connexion') afficherConnexion("Réveil du serveur, ça peut prendre jusqu'à une minute…"); });
+    final debutEssai = DateTime.now().millisecondsSinceEpoch;
     final jeton = Object();
     _client = jeton;
     try {
@@ -835,12 +836,25 @@ class App extends ChangeNotifier {
       reveil.cancel();
       if (_client != jeton) return;
       if (facon['reconnexion'] != null && facon['code'] != null) { entrerServeur(nom, {'code': facon['code'], 'taille': facon['taille']}); return; }
-      // Connexion coupée en route (réseau mobile, serveur qui redémarre) : on réessaie une fois, sans rien dire.
+      // Connexion coupée en route (réseau mobile lent, serveur qui redémarre) : on réessaie deux fois, sans rien dire,
+      // en laissant au réseau un peu plus de temps à chaque fois.
       final coupure = e is ErreurSalle && e.coupure;
-      if (coupure && facon['reessai'] == null) {
-        await Future.delayed(const Duration(milliseconds: 1500));
+      final essai = (facon['essai'] as int?) ?? 0;
+      final debut = (facon['debut'] as int?) ?? debutEssai;
+      if (coupure && essai < 2) {
+        await Future.delayed(Duration(milliseconds: essai == 0 ? 1500 : 4000));
         if (_client != jeton) return;
-        entrerServeur(nom, {...facon, 'reessai': true});
+        entrerServeur(nom, {...facon, 'essai': essai + 1, 'debut': debut});
+        return;
+      }
+      if (coupure) {
+        // Trois essais ratés : on cherche où ça lâche, pour dire au joueur quoi faire (et le noter au tableau de bord).
+        afficherConnexion('Vérification de ta connexion…');
+        final texte = await _diagnosticConnexion(e as ErreurSalle, essais: essai + 1, duree: DateTime.now().millisecondsSinceEpoch - debut,
+            salle: facon['fleuve'] != null ? 'fleuve' : facon['matchJour'] != null ? 'kopo-jour' : facon['robots'] != null ? 'entrainement' : (facon['jeu'] ?? 'kopo').toString());
+        if (_client != jeton) return;
+        quitter();
+        toast(texte, Niv.echec);
         return;
       }
       // Seuls nos messages (serveur ou appli) s'affichent tels quels, jamais le texte brut d'une exception.
@@ -856,6 +870,19 @@ class App extends ChangeNotifier {
       quitter();
       toast(texte, Niv.echec);
     }
+  }
+
+  // Une partie en ligne n'a pas pu s'ouvrir après trois essais. Le reste de l'appli passe par HTTP, mais une partie a
+  // besoin d'une WebSocket, que certains réseaux, VPN ou proxys coupent. Une WebSocket d'essai dit si c'est le cas ;
+  // on le dit clairement au joueur et on l'envoie au Journal du tableau de bord (comme le site).
+  Future<String> _diagnosticConnexion(ErreurSalle e, {required int essais, required int duree, required String salle}) async {
+    final etape = e.etape ?? 'websocket';
+    final sonde = etape == 'http' ? null : await _serveur.sondeWebSocket();
+    final ref = etape == 'http' ? 'H' : etape == 'refus' ? 'R' : sonde == 'ok' ? 'W1' : 'W0';
+    Api.post('/connexion-ratee', {'etape': etape, 'sonde': sonde, 'code': e.code, 'essais': essais, 'duree': duree, 'salle': salle}).catchError((_) => null);
+    if (etape == 'http') return 'Connexion au serveur interrompue. Vérifie ton réseau et réessaie. (réf. $ref)';
+    if (sonde == 'bloquee') return 'Ton réseau ou ton téléphone bloque les parties en direct. Essaie en Wi-Fi ou coupe le VPN, puis réessaie. (réf. $ref)';
+    return "La table n'a pas répondu à temps (réseau lent). Réessaie dans un instant. (réf. $ref)";
   }
 
   void afficherConnexion(String t) { ecran = 'connexion'; texteConnexion = t; fenetre = null; maj(); }
