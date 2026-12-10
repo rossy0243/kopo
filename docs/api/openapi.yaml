@@ -389,6 +389,28 @@ paths:
         '200': { $ref: '#/components/responses/Ok' }
         '404': { $ref: '#/components/responses/Erreur' }
         '429': { $ref: '#/components/responses/Erreur' }
+  /connexion-ratee:
+    post:
+      tags: [Modération]
+      summary: Signaler une partie en ligne impossible à ouvrir
+      description: Envoyé par le jeu après trois essais ratés. Noté au Journal du tableau de bord (un rapport par compte toutes les 10 minutes).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                etape: { enum: [http, websocket, refus], description: 'Où ça a lâché : réservation HTTP, ouverture de la WebSocket, refus du serveur' }
+                sonde: { enum: [ok, bloquee, inconnue], description: 'WebSocket d''essai : ouverte (ok) ou non (bloquee)' }
+                code: { type: integer, nullable: true, description: Code Colyseus ou de fermeture WebSocket }
+                message: { type: string, maxLength: 120 }
+                essais: { type: integer }
+                duree: { type: integer, description: Millisecondes depuis le premier essai }
+                salle: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Erreur' }
   /bloques:
     get:
       tags: [Modération]

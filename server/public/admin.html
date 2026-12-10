@@ -800,8 +800,8 @@ const afficher = {
   // Journal : les dernières actions du tableau de bord ; pour un réglage, ce qui a changé (avant → après).
   async journal(filtre = 'tout') {
     const l = await api('/journal');
-    const TYPES = [['tout', 'Tout'], ['reglage', 'Réglages'], ['joueur', 'Joueurs et sanctions'], ['argent', 'Ventes et cadeaux'], ['autre', 'Autres']];
-    const type = (a) => (a.startsWith('reglage:') ? 'reglage' : /sanction|joueur|objet|createur|signalement/.test(a) ? 'joueur' : /bouquet|abonnement|cadeau|pieces|kopo-plus|sticker/.test(a) ? 'argent' : 'autre');
+    const TYPES = [['tout', 'Tout'], ['reglage', 'Réglages'], ['joueur', 'Joueurs et sanctions'], ['argent', 'Ventes et cadeaux'], ['connexion', 'Connexions ratées'], ['autre', 'Autres']];
+    const type = (a) => (a.startsWith('reglage:') ? 'reglage' : a.startsWith('connexion:') ? 'connexion' : /sanction|joueur|objet|createur|signalement/.test(a) ? 'joueur' : /bouquet|abonnement|cadeau|pieces|kopo-plus|sticker/.test(a) ? 'argent' : 'autre');
     // Différences feuille à feuille entre l'ancienne et la nouvelle valeur d'un réglage.
     const diff = (av, ap, chemin = '', out = []) => {
       if (av && ap && typeof av === 'object' && typeof ap === 'object' && !Array.isArray(av) && !Array.isArray(ap)) {
@@ -817,11 +817,17 @@ const afficher = {
         const l2 = diff(d.avant, d.apres);
         return l2.length ? `<div class="journal-diff">${l2.slice(0, 8).map(([c, a, b]) => `<div>${esc(libelle(j.action, c))} : <span class="avant">${esc(court(a))}</span> → <b>${esc(court(b))}</b></div>`).join('')}${l2.length > 8 ? `<div>… et ${l2.length - 8} de plus</div>` : ''}</div>` : '<span class="muted">aucun changement</span>';
       }
+      // Partie en ligne qui n'a pas pu s'ouvrir chez un joueur : où ça a lâché, et si sa WebSocket passe.
+      if (j.action === 'connexion:ratee') {
+        const ETAPES = { http: 'réservation de la place (HTTP)', websocket: 'ouverture de la WebSocket', refus: 'refus du serveur' };
+        const SONDES = { bloquee: 'WebSocket bloquée sur ce réseau', ok: 'WebSocket OK (le serveur a refusé)', inconnue: 'test impossible' };
+        return `<div class="journal-diff"><div>${esc(ETAPES[d.etape] || d.etape || '?')}${d.code != null ? ' · code ' + esc(String(d.code)) : ''}${d.message ? ' · ' + esc(d.message) : ''}</div>${d.sonde ? `<div><b>${esc(SONDES[d.sonde] || d.sonde)}</b></div>` : ''}<div>${esc(d.client || '')}${d.pays ? ' · ' + esc(d.pays) : ''}${d.essais ? ' · ' + d.essais + ' essais' : ''}${d.duree ? ' · ' + Math.round(d.duree / 1000) + ' s' : ''}</div><div>${esc(court(d.appareil || ''))}</div></div>`;
+      }
       return `<span class="muted">${esc(court(j.details || ''))}</span>`;
     };
     const vus = l.filter((j) => filtre === 'tout' || type(j.action) === filtre);
     $('#contenu').innerHTML = `<div class="tete"><h2>Journal</h2><span class="esp"></span><div class="seg" role="group" aria-label="Type d'action">${TYPES.map(([v, t]) => `<button data-filtre="${v}" aria-pressed="${v === filtre}">${t}</button>`).join('')}</div></div>
-      <p class="muted">Les 300 dernières actions faites depuis ce tableau de bord. Pour un réglage : l'ancienne valeur barrée, la nouvelle en clair.</p>
+      <p class="muted">Les 300 dernières actions faites depuis ce tableau de bord, et les parties en ligne qu'un joueur n'a pas pu ouvrir (Connexions ratées). Pour un réglage : l'ancienne valeur barrée, la nouvelle en clair.</p>
       <div class="carte defile"><table><tr><th>Date</th><th>Action</th><th>Cible</th><th>Ce qui a changé</th></tr>${lignes('journal', vus, (j) => `<tr><td style="white-space:nowrap">${date(j.cree_le)}</td><td>${j.action.startsWith('reglage:') ? 'Réglage <b>' + esc((ONGLETS_REGLAGES.find((o) => o.sections.some((s) => s.champs.some((ch) => ch.c.split('.')[0] === j.action.slice(8)))) || {}).titre || ({ pushProgrammes: 'Notifications programmées' })[j.action.slice(8)] || j.action.slice(8)) + '</b>' : esc(j.action)}</td><td>${j.cible && j.cible.startsWith('c_') ? `<button class="lien" data-joueur="${esc(j.cible)}">${esc(j.cible)}</button>` : esc(j.cible || '')}</td><td>${details(j)}</td></tr>`, { par: 25, colonnes: 4, vide: '<tr><td colspan="4" class="muted">Rien pour l\'instant.</td></tr>' })}</table></div>`;
     $('#contenu').querySelectorAll('[data-filtre]').forEach((b) => (b.onclick = () => afficher.journal(b.dataset.filtre)));
     lierJoueurs();

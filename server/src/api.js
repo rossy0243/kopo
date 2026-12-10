@@ -284,6 +284,29 @@ function routesJoueurs({ base, auth, comptes, reglages, ligue, social, parcours,
     res.json({ ok: true });
   }));
 
+  // Partie en ligne impossible à ouvrir (site ou appli) : le jeu envoie l'étape qui a lâché, pour qu'on voie
+  // dans le Journal du tableau de bord pourquoi un joueur précis ne peut pas jouer (WebSocket bloquée par son
+  // réseau ou un bloqueur, serveur qui refuse…). Un rapport par compte toutes les 10 minutes, 60 par heure en tout.
+  const rapportsConnexion = { parCle: new Map(), heure: 0, n: 0 };
+  r.post('/connexion-ratee', joueur, enveloppe(async (req, res) => {
+    const maintenant = Date.now(), cle = req.compte.id;
+    if (maintenant - (rapportsConnexion.parCle.get(cle) || 0) < 10 * 60e3) return res.json({ ok: true });
+    if (maintenant - rapportsConnexion.heure > 36e5) { rapportsConnexion.heure = maintenant; rapportsConnexion.n = 0; rapportsConnexion.parCle.clear(); }
+    if (++rapportsConnexion.n > 60) return res.json({ ok: true });
+    rapportsConnexion.parCle.set(cle, maintenant);
+    const b = req.body || {};
+    const texte = (v, n) => (v == null ? null : String(v).slice(0, n));
+    const c = clientMobile(req);
+    const details = {
+      etape: texte(b.etape, 20), code: b.code == null ? null : texte(b.code, 12), message: texte(b.message, 120),
+      sonde: texte(b.sonde, 20), essais: Number(b.essais) || null, duree: Number(b.duree) || null, salle: texte(b.salle, 20),
+      client: c ? `${c.plateforme}/${c.version}` : 'site', appareil: texte(req.get('user-agent'), 160), pays: paysReseau(req),
+    };
+    console.log('Connexion ratée :', req.compte.pseudo, JSON.stringify(details));
+    await base.query('INSERT INTO journal_admin (action, cible, details) VALUES ($1,$2,$3)', ['connexion:ratee', req.compte.id, JSON.stringify(details)]);
+    res.json({ ok: true });
+  }));
+
   r.get('/bloques', joueur, enveloppe(async (req, res) => res.json((await base.query('SELECT c.id, c.pseudo, c.numero FROM blocages b JOIN comptes c ON c.id = b.bloque_id WHERE b.compte_id = $1', [req.compte.id])).rows)));
   r.post('/bloques', joueur, enveloppe(async (req, res) => {
     const c = await cible(req.body.cible);

@@ -345,6 +345,24 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual((await api('/api/signaler', { methode: 'POST', jeton: b.jeton, corps: { cible: a.compte.id, motif: 'insultes', details: 'test' } })).json.ok, true);
     assert.strictEqual((await api('/api/signaler', { methode: 'POST', jeton: b.jeton, corps: { cible: a.compte.id, motif: 'nimporte' } })).statut, 400);
   });
+  await test('partie impossible à ouvrir : rapport au Journal (une fois par 10 min) et WebSocket d\'essai', async () => {
+    const corps = { etape: 'websocket', sonde: 'bloquee', code: 1006, essais: 3, duree: 21000, salle: 'inter8' };
+    assert.strictEqual((await api('/api/connexion-ratee', { methode: 'POST', jeton: b.jeton, corps })).json.ok, true);
+    assert.strictEqual((await api('/api/connexion-ratee', { methode: 'POST', jeton: b.jeton, corps })).json.ok, true);
+    assert.strictEqual((await api('/api/connexion-ratee', { methode: 'POST', corps })).statut, 401);
+    const l = (await srv.base.query("SELECT cible, details FROM journal_admin WHERE action = 'connexion:ratee'")).rows;
+    assert.strictEqual(l.length, 1);
+    assert.strictEqual(l[0].cible, b.compte.id);
+    assert.strictEqual(l[0].details.sonde, 'bloquee');
+    // La sonde du jeu : une WebSocket vers une salle qui n'existe pas s'ouvre, puis le serveur la referme.
+    const ouverte = await new Promise((ok) => {
+      const ws = new WebSocket(URL_.replace(/^http/, 'ws') + '/sonde/sonde?sessionId=sonde');
+      const t = setTimeout(() => ok(false), 5000);
+      ws.onopen = () => { clearTimeout(t); ws.close(); ok(true); };
+      ws.onerror = () => { clearTimeout(t); ok(false); };
+    });
+    assert.strictEqual(ouverte, true);
+  });
   await test('supprimer son compte efface pseudo et connexion', async () => {
     const r = await invite('Partant');
     await api('/api/moi', { methode: 'DELETE', jeton: r.jeton });
