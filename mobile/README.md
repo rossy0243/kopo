@@ -98,6 +98,8 @@ Pour une version à installer : `flutter build apk --release` (Android) ou `flut
      Masano → Ouvrir par défaut → Ouvrir les liens compatibles*, puis ajouter `masano.online`.
    - **iPhone** : `Runner.entitlements` déclare `applinks:masano.online` ; iOS lit
      `https://masano.online/.well-known/apple-app-site-association` (identifiant d'équipe Apple + `com.masano.masano`).
+     Ce fichier est créé par `build.js` quand `APPLE_TEAM_ID` (identifiant d'équipe, 10 caractères) est réglé sur le site
+     `kopo` dans Render ; sans lui, il n'existe pas et les liens ouvrent Safari.
      La signature automatique de GitHub active d'elle-même la capacité *Associated Domains* de l'identifiant d'appli.
    - Ce qui reste dans le navigateur, sur tous les téléphones : un lien tapé dans la barre d'adresse, un lien touché
      depuis une page de masano.online, et les navigateurs intégrés de Facebook et Messenger. Pour ceux-là, le site

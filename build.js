@@ -118,3 +118,21 @@ Allow: /
 Sitemap: ${site}sitemap.xml
 `);
 console.log('_partage/sitemap.xml et _partage/robots.txt');
+
+// iPhone (Universal Links) : .well-known/apple-app-site-association, pour que les liens masano.online (tables, Bandes,
+// parrainage) ouvrent l'appli Masano. Il faut l'identifiant d'équipe Apple (10 caractères, page Membership du compte
+// développeur) dans APPLE_TEAM_ID sur Render (site « kopo ») ; sans lui, pas de fichier (les liens ouvrent Safari).
+// Mêmes chemins que l'intent-filter Android (mobile/android/app/src/main/AndroidManifest.xml).
+const equipeApple = (process.env.APPLE_TEAM_ID || '').trim().toUpperCase();
+if (/^[A-Z0-9]{10}$/.test(equipeApple)) {
+  fs.mkdirSync(ici('_partage/.well-known'), { recursive: true });
+  fs.writeFileSync(ici('_partage/.well-known/apple-app-site-association'), JSON.stringify({
+    applinks: { details: [{
+      appIDs: [equipeApple + '.com.masano.masano'],
+      components: [{ '/': '/' }, { '/': '/index.html' }, { '/': '/kopo*' }, { '/': '/inter8*' }],
+    }] },
+  }, null, 2) + '\n');
+  console.log('_partage/.well-known/apple-app-site-association (équipe ' + equipeApple + ')');
+} else if (equipeApple) {
+  console.warn('APPLE_TEAM_ID invalide (10 lettres ou chiffres attendus) : pas de fichier apple-app-site-association.');
+}
