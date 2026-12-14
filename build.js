@@ -103,3 +103,18 @@ a { display: inline-block; margin-top: 16px; padding: 12px 22px; border-radius: 
   fs.writeFileSync(ici('_partage/' + jeu + '/index.html'), page);
   console.log('_partage/' + jeu + '/index.html :', page.length, 'octets');
 }
+
+// Référencement : robots.txt et sitemap.xml (publiés à la racine du site avec les pages de partage).
+// Seules les pages publiques utiles sont listées ; le tableau de bord et l'API sont sur le serveur, pas ici.
+const pagesSitemap = ['', 'legal/conditions.html', 'legal/confidentialite.html'];
+fs.writeFileSync(ici('_partage/sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${pagesSitemap.map((p) => `  <url><loc>${site}${p}</loc></url>`).join('\n')}
+</urlset>
+`);
+fs.writeFileSync(ici('_partage/robots.txt'), `User-agent: *
+Allow: /
+
+Sitemap: ${site}sitemap.xml
+`);
+console.log('_partage/sitemap.xml et _partage/robots.txt');
