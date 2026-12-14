@@ -2660,7 +2660,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     room.onMessage('fleuve', (d) => {
       if (moi !== client || !d) return;
       // Fin : on laisse d'abord la jauge montrer la dernière étoile gagnée (ou l'objectif raté).
-      if (d.fin) { moi.depart = true; const attente = jaugeFleuve.recente() ? 1700 : 0; setTimeout(() => { quitter(); setTimeout(() => (d.erreur ? toast(d.erreur, 'echec') : resultatFleuve(d)), 250); }, attente); }
+      if (d.fin) { moi.depart = true; const attente = !d.parti && jaugeFleuve.recente() ? 1700 : 0; setTimeout(() => { quitter(); setTimeout(() => (d.erreur ? toast(d.erreur, 'echec') : resultatFleuve(d)), 250); }, attente); }
       else if (d.direct) jaugeFleuve.maj(d.direct);
       else if (d.debut && d.etape) { jaugeFleuve.debut(d.etape); toast(d.adoucir ? d.etape.texte + ' · robots un peu moins forts aujourd\'hui' : d.etape.texte); }
     });
@@ -9129,7 +9129,12 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
   $('btnPasserFin').onclick = () => { $('btnPasserFin').hidden = true; envoyer({ type: 'passerFin' }); };
   $('btnQuitter').onclick = () => demanderConfirmation(
     hote ? "Tu es l'hôte : si tu quittes, la partie s'arrête pour tout le monde." : $('jaugeFleuve') ? 'Quitter l\'étape compte comme un échec : tu perds une pagaie.' : (vueActuelle && vueActuelle.etat === 'manche' ? 'Tu ne pourras pas revenir dans cette partie avec un autre code.' : 'Tu quittes la partie.'),
-    () => { const etape = !!$('jaugeFleuve'); quitter(); if (etape) { toast('Étape abandonnée : une pagaie perdue.', 'alerte'); setTimeout(() => window.majCarteFleuve && window.majCarteFleuve(), 800); } });
+    () => {
+      if (!$('jaugeFleuve')) return quitter();
+      // Étape du Fleuve : le serveur la clôt et renvoie l'écran de fin (étape abandonnée, pagaie perdue) ; sans réponse, on part quand même.
+      const c = client; envoyer({ type: 'abandonner' });
+      setTimeout(() => { if (!c || client !== c || c.depart) return; quitter(); toast('Étape abandonnée : une pagaie perdue.', 'alerte'); setTimeout(() => window.majCarteFleuve && window.majCarteFleuve(), 800); }, 3000);
+    });
   $('btnWhatsappSalon').onclick = () => {
     const v = vueActuelle; if (!v) return;
     ouvrirWhatsApp(texteTable(v.jeu, v.code, lienPartie(v.code, v.jeu)));

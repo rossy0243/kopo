@@ -399,6 +399,9 @@ class SalleKopo extends Room {
     // Match du jour : la table est fixée par le serveur (robots, donne), pas de revanche ni de réglages.
     if (this.fl && ['lancer', 'ajouterRobot', 'niveauRobot', 'retirer', 'remplacerParRobot', 'reglages', 'revanche', 'revancheNon', 'rejouer', 'passerFin', 'passerPause', 'enPause'].includes(type)) { client.send('erreur', 'Pas pendant une étape du Fleuve.'); return; }
     if (this.jour && ['lancer', 'ajouterRobot', 'niveauRobot', 'retirer', 'remplacerParRobot', 'reglages', 'revanche', 'revancheNon', 'rejouer', 'passerFin', 'passerPause', 'enPause'].includes(type)) { client.send('erreur', 'Pas pendant le Match du jour.'); return; }
+    // Le Fleuve : « Quitter » d'abord annoncé, pour que le joueur reçoive l'écran de fin (étape abandonnée, pagaie perdue)
+    // avant de partir. Il s'en va ensuite de lui-même ; l'étape est déjà close.
+    if (type === 'abandonner') { if (this.fl && this.fl.compteId === id && !this.fl.termine) this.terminerFleuve({ parti: true }); return; }
     if (type === 'sync') { client.send('vue', this.vuePour(id)); if (this.fl && this.fl.compteId === id && !this.fl.termine) this.directFleuve(true); return; } // la page demande sa vue dès qu'elle écoute
     if (type === 'reaction') { // chat : seulement les messages choisis dans le tableau de bord
       const liste = SalleKopo.services.reglages.get('messagesRapides') || [];
