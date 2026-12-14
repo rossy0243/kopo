@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Télécharger Masano pour Android · Kopo et Inter (8)</title>
-<meta name="description" content="L'appli Masano pour Android : joue au Kopo et à Inter (8) entre amis, en ligne ou contre les robots. Gratuit, version bêta.">
+<meta name="description" content="L'appli Masano pour Android : joue au Kopo et à Inter (8) entre amis, en ligne ou contre les robots. Gratuit, sur Google Play.">
 <meta name="theme-color" content="#10233a">
 <link rel="icon" href="img/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="Masano">
 <meta property="og:locale" content="fr_FR">
 <meta property="og:title" content="Télécharge Masano sur Android">
-<meta property="og:description" content="Kopo et Inter (8) dans ta poche : entre amis, en ligne ou contre les robots. Gratuit, version bêta.">
+<meta property="og:description" content="Kopo et Inter (8) dans ta poche : entre amis, en ligne ou contre les robots. Gratuit, sur Google Play.">
 <meta property="og:url" content="https://app.masano.online/">
 <meta property="og:image" content="https://masano.online/icons/og-masano.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
@@ -33,7 +33,6 @@ a { color: var(--laiton); }
 header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 0; }
 .marque { display: inline-flex; align-items: center; gap: 10px; font: 400 32px/1 "Bebas Neue", Impact, sans-serif; letter-spacing: 3px; color: var(--laiton); text-decoration: none; }
 .marque img { width: 38px; height: 38px; border-radius: 22%; }
-.beta { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--fond); background: var(--laiton); border-radius: 999px; padding: 3px 10px; }
 
 .hero { display: grid; grid-template-columns: 1.05fr 1fr; gap: 36px; align-items: center; padding: 28px 0 40px; }
 .hero h1 { font: 400 clamp(42px, 7vw, 68px)/.95 "Bebas Neue", Impact, sans-serif; letter-spacing: .03em; margin: 0 0 14px; color: var(--encre); }
@@ -100,7 +99,6 @@ footer a { color: var(--muted); }
 <div class="page">
   <header>
     <a class="marque" href="https://masano.online/"><img src="img/masano-logo.svg" alt="" width="38" height="38">Masano</a>
-    <span class="beta">Bêta</span>
   </header>
 
   <div class="hero">
@@ -108,13 +106,13 @@ footer a { color: var(--muted); }
       <h1>Kopo et Inter (8)<br><span>dans ta poche</span></h1>
       <p class="lead">L'appli Masano pour Android : joue entre amis autour de la même table, en ligne avec d'autres joueurs, ou contre les robots pour t'entraîner. Gratuit.</p>
       <div class="actions">
-        <a class="bouton principal" id="telecharger" href="/masano.apk" download>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          Télécharger l'APK
+        <a class="bouton principal" id="telecharger" href="https://play.google.com/store/apps/details?id=com.masano.masano">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 2.8v18.4c0 .5.5.8.9.6L21 12.6c.4-.2.4-.9 0-1.1L4.9 2.2c-.4-.2-.9.1-.9.6Z"/></svg>
+          Télécharger sur Google Play
         </a>
-        <a class="bouton secondaire" href="#installer">Comment installer ?</a>
+        <a class="bouton secondaire" href="#installer">Sans Play Store ?</a>
       </div>
-      <div class="taille">Pour téléphones Android · environ 98 Mo · version bêta</div>
+      <div class="taille">Pour téléphones Android · gratuit · mises à jour automatiques par le Play Store</div>
       <div class="note-ios">Sur iPhone, l'appli arrive bientôt sur l'App Store. En attendant, tu peux jouer tout de suite sur <a href="https://masano.online/">masano.online</a>, sans rien installer.</div>
     </div>
     <div class="ecran"><img src="img/2-accueil.webp" width="1200" height="554" alt="L'accueil de Masano : créer une partie, jouer en ligne, rejoindre, contre les robots, cahier"></div>
@@ -145,7 +143,10 @@ footer a { color: var(--muted); }
   </section>
 
   <section id="installer">
-    <h2>Installer l'appli en 4 étapes</h2>
+    <h2>Installer l'appli</h2>
+    <p>Le plus simple : <a href="https://play.google.com/store/apps/details?id=com.masano.masano">ouvre Masano sur Google Play</a> et touche « Installer ». L'appli se met ensuite à jour toute seule.</p>
+    <p>Pas de Play Store sur ton téléphone ? Tu peux installer le fichier de l'appli (APK) à la main, en 4 étapes. Attention : cette version ne se met pas à jour par le Play Store. Pour passer plus tard à la version du Play Store, connecte-toi d'abord avec Google dans l'appli, désinstalle-la, puis installe-la depuis le Play Store.</p>
+    <p><a class="bouton secondaire" href="/masano.apk" download>Télécharger l'APK</a></p>
     <ol class="etapes">
       <li><div><strong>Touche « Télécharger l'APK ».</strong><br><span>Le fichier masano.apk arrive dans tes téléchargements. Si Chrome dit « ce type de fichier peut être dangereux », touche « Télécharger quand même ».</span></div></li>
       <li><div><strong>Ouvre le fichier.</strong><br><span>Depuis la notification de fin de téléchargement, ou dans l'appli « Fichiers » → Téléchargements → masano.apk.</span></div></li>
@@ -154,11 +155,11 @@ footer a { color: var(--muted); }
     </ol>
     <details>
       <summary>Play Protect affiche un avertissement</summary>
-      <p>L'appli est en bêta et n'est pas encore sur le Play Store, donc Google ne la connaît pas encore. Touche « Plus d'infos » puis « Installer quand même ».</p>
+      <p>Le fichier APK ne vient pas du Play Store, donc Android te prévient. Touche « Plus d'infos » puis « Installer quand même ». Pour éviter cet avertissement, installe plutôt Masano depuis <a href="https://play.google.com/store/apps/details?id=com.masano.masano">Google Play</a>.</p>
     </details>
     <details>
       <summary>« Appli non installée » ou « Conflit avec un package existant »</summary>
-      <p>Désinstalle l'ancienne version de Masano, puis ouvre de nouveau masano.apk. Vérifie aussi qu'il te reste au moins 250 Mo d'espace libre.</p>
+      <p>Tu as déjà Masano depuis l'autre source (Play Store ou APK) : les deux ne se remplacent pas. Connecte-toi avec Google dans l'appli pour garder ton compte, désinstalle-la, puis réinstalle-la. Vérifie aussi qu'il te reste au moins 250 Mo d'espace libre.</p>
     </details>
     <details>
       <summary>Je n'ai pas Android</summary>
@@ -170,7 +171,7 @@ footer a { color: var(--muted); }
   <section>
     <h2>Rejoins la communauté</h2>
     <div class="liens">
-      <a class="lien" href="https://chat.whatsapp.com/CvxXbpKzXZi2cWxrgdQwn9" target="_blank" rel="noopener"><b>Groupe WhatsApp</b><small>Trouve des joueurs, donne ton avis sur la bêta, signale un souci.</small></a>
+      <a class="lien" href="https://chat.whatsapp.com/CvxXbpKzXZi2cWxrgdQwn9" target="_blank" rel="noopener"><b>Groupe WhatsApp</b><small>Trouve des joueurs, donne ton avis, signale un souci.</small></a>
       <a class="lien" href="https://masano.online/"><b>Jouer sur le web</b><small>masano.online, sans installation, sur téléphone ou ordinateur.</small></a>
       <a class="lien" href="mailto:contact@masano.online"><b>Nous écrire</b><small>contact@masano.online</small></a>
     </div>
@@ -179,7 +180,7 @@ footer a { color: var(--muted); }
   <section>
     <div class="bientot">
       <span class="titre" style="font-size:30px">Bientôt sur l'App Store</span>
-      <p>Masano est en bêta : merci de tester avec nous. La version iPhone arrive bientôt.</p>
+      <p>Masano est sur Google Play. La version iPhone arrive bientôt.</p>
     </div>
   </section>
 
@@ -189,7 +190,7 @@ footer a { color: var(--muted); }
   </footer>
 </div>
 <script>
-// iPhone / iPad : l'APK ne s'installe pas, on met en avant le jeu web.
+// iPhone / iPad : ni le Play Store ni l'APK, on met en avant le jeu web.
 if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
   document.body.classList.add('ios');
 }

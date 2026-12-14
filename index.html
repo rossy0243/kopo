@@ -15,6 +15,7 @@
 <meta property="og:locale" content="fr_FR">
 <meta property="og:title" content="Masano · Kopo et Inter (8), les jeux de cartes entre amis">
 <meta property="og:description" content="Deux jeux de cartes, une seule appli. De 2 à 9 joueurs, en ligne ou autour de la table. Gratuit, viens jouer !">
+<link rel="canonical" href="https://rossy0243.github.io/kopo/">
 <meta property="og:url" content="https://rossy0243.github.io/kopo/">
 <meta property="og:image" content="https://rossy0243.github.io/kopo/icons/og-masano.png?v=2">
 <meta property="og:image:secure_url" content="https://rossy0243.github.io/kopo/icons/og-masano.png?v=2">
@@ -23,6 +24,12 @@
 <meta property="og:image:alt" content="Masano : Kopo et Inter (8), jeux de cartes entre amis">
 <meta name="twitter:card" content="summary_large_image">
 <title>Masano · Kopo et Inter (8)</title>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"WebSite","name":"Masano","url":"https://rossy0243.github.io/kopo/","inLanguage":"fr"},
+{"@type":"VideoGame","name":"Masano · Kopo et Inter (8)","url":"https://rossy0243.github.io/kopo/","image":"https://rossy0243.github.io/kopo/icons/og-masano.png","description":"Le Kopo et Inter (8), les jeux de cartes qu'on joue entre amis. De 2 à 9 joueurs, en ligne, autour de la table ou contre les robots. Gratuit.","genre":["Jeu de cartes"],"inLanguage":"fr","gamePlatform":["Navigateur web","Android"],"applicationCategory":"GameApplication","operatingSystem":"Web, Android","numberOfPlayers":{"@type":"QuantitativeValue","minValue":2,"maxValue":9},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"sameAs":["https://play.google.com/store/apps/details?id=com.masano.masano"]}
+]}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -8368,7 +8375,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = 'ce20a06d088e'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = '1a4e124f5438'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -14760,6 +14767,7 @@ svg .vb { transform-box: view-box; }
   const LANCE_ICONE = navigator.standalone === true
     || (!document.fullscreenElement && matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);
   const ANCIENNE_PAGE = !!NOUVELLE_ADRESSE && SUR_ANCIENNE_ADRESSE; // ses données partent vers la nouvelle adresse
+  const LIEN_PLAY = 'https://play.google.com/store/apps/details?id=com.masano.masano'; // fiche de l'appli Android
   const CADEAU_INSTALLATION = 200; // pièces, une fois, à la première ouverture depuis l'icône (plafond serveur : 200)
   let inviteInstallation = null; // l'événement beforeinstallprompt gardé pour le bouton
   if (LANCE_ICONE) stock.ecrire('kopo-installe', true);
@@ -14816,7 +14824,15 @@ svg .vb { transform-box: view-box; }
     const fait = el('button', 'btn principal large', 'C\'est fait');
     fait.onclick = () => { stock.ecrire('kopo-installe', true); majBoutonInstaller(); fermerFenetre(); };
     const google = el('div'); google.style.display = 'contents';
-    ouvrirFenetre([el('h2', null, 'Installer le jeu'), el('p', null, (IOS ? 'Sur iPhone' : 'Sur ton téléphone') + ', ça se fait en 3 gestes depuis ' + nav + ' :'), etapes, el('p', null, texteCadeauInstallation()), google, aide, copier, fait]);
+    // Android : l'appli Masano du Play Store d'abord (mises à jour automatiques, notifications), le jeu installé en second.
+    const play = [];
+    if (!IOS) {
+      const a = el('a', 'btn principal large', 'Télécharger sur Google Play');
+      a.href = LIEN_PLAY; a.target = '_blank'; a.rel = 'noopener';
+      a.style.cssText = 'display:block;text-align:center;text-decoration:none;box-sizing:border-box';
+      play.push(el('p', null, 'Le plus simple : l\'appli Masano sur Google Play.'), a);
+    }
+    ouvrirFenetre([el('h2', null, 'Installer le jeu'), ...play, el('p', null, IOS ? 'Sur iPhone, ça se fait en 3 gestes depuis Safari :' : 'Ou installe le jeu depuis ' + nav + ', en 3 gestes :'), etapes, el('p', null, texteCadeauInstallation()), google, aide, copier, fait]);
     // L'appli installée sur iPhone ne voit pas les données de Safari : un invité y repartirait de zéro.
     if (MODE_SERVEUR && IOS) (async () => {
       try {
@@ -14887,7 +14903,7 @@ svg .vb { transform-box: view-box; }
     });
   }
   // Navigateur Android avec un lien du jeu : bandeau pour passer dans l'appli Masano (si elle n'est pas
-  // installée, Android ouvre la page de téléchargement app.masano.online à la place).
+  // installée, Android ouvre sa fiche sur Google Play à la place).
   (function bandeauAppli() {
     const l = lienDuJeuRecu(ADRESSE_OUVERTURE);
     if (!l || !ANDROID || LANCE_ICONE || DANS_APPLI_NATIVE || ANCIENNE_PAGE) return;
@@ -14896,7 +14912,7 @@ svg .vb { transform-box: view-box; }
     const q = new URLSearchParams();
     for (const k of ['jeu', 'code', 'bande', 'parrain']) if (l[k]) q.set(k, l[k]);
     const lien = 'intent://ouvrir?' + q + '#Intent;scheme=masano;package=com.masano.masano;S.browser_fallback_url='
-      + encodeURIComponent('https://app.masano.online/') + ';end';
+      + encodeURIComponent(LIEN_PLAY) + ';end';
     const b = el('div', 'bandeau-appli');
     b.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 10px);z-index:9000;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#10233a;border:1px solid #e2b04a;box-shadow:0 8px 24px rgba(0,0,0,.45);color:#eef2f7;font-size:14px';
     const a = el('a', null, 'Ouvrir dans l\'appli');
