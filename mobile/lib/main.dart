@@ -64,6 +64,9 @@ class _MasanoState extends State<Masano> with WidgetsBindingObserver {
         locale: const Locale('fr'),
         supportedLocales: const [Locale('fr')],
         localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
+        // Texte du téléphone agrandi : suivi jusqu'à 130 %. Au-delà (200 % possible depuis Android 14), le salon, la main
+        // et l'accueil couché ne tiennent plus sur un téléphone.
+        builder: (context, child) => MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child!),
         home: const Racine(),
       );
 }

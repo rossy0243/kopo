@@ -172,7 +172,7 @@ class _Paysage extends StatelessWidget {
 
   /// Les adversaires à égale distance les uns des autres le long du bord de la table (et non à angle égal),
   /// de ta gauche à ta droite en descendant un peu sur les côtés (placerSieges du site).
-  static List<Offset> places(int n, double w, double h) {
+  static List<Offset> places(int n, double w, double h, {double gauche = 0, double droite = 0}) {
     const cx = 50.0, cy = 51.0, rx = 43.0, ry = 37.0, nb = 240;
     const a0 = math.pi * 1.1, a1 = -math.pi * .1;
     final pts = <Offset>[], l = <double>[0];
@@ -181,15 +181,16 @@ class _Paysage extends StatelessWidget {
       pts.add(Offset(cx + rx * math.cos(a), cy - ry * math.sin(a)));
       if (i > 0) l.add(l[i - 1] + math.sqrt(math.pow((pts[i].dx - pts[i - 1].dx) * w, 2) + math.pow((pts[i].dy - pts[i - 1].dy) * h, 2)));
     }
-    // Sur un écran étroit ou bas, le nom du joueur reste entier dans l'écran et ne passe pas sous l'en-tête.
-    final mx = 62 / w * 100, my = 66 / h * 100;
+    // Sur un écran étroit ou bas, le nom du joueur reste entier dans l'écran et ne passe pas sous l'en-tête,
+    // ni sous l'encoche ou la caméra du téléphone couché (gauche, droite : marges du système).
+    final mx = (62 + gauche) / w * 100, mxD = (62 + droite) / w * 100, my = 66 / h * 100;
     return [
       for (var k = 0; k < n; k++)
         () {
           final cible = l[nb] * (k + .5) / n;
           var i = l.indexWhere((x) => x >= cible);
           if (i < 0) i = nb;
-          return Offset(pts[i].dx.clamp(mx, math.max(mx, 100 - mx)) * w / 100, math.max(my, pts[i].dy) * h / 100);
+          return Offset(pts[i].dx.clamp(mx, math.max(mx, 100 - mxD)) * w / 100, math.max(my, pts[i].dy) * h / 100);
         }(),
     ];
   }
@@ -207,7 +208,7 @@ class _Paysage extends StatelessWidget {
     return LayoutBuilder(builder: (context, c) {
       final w = c.maxWidth, h = c.maxHeight;
       final petit = h <= 430;
-      final pts = places(autres.length, w, h);
+      final pts = places(autres.length, w, h, gauche: pad.left, droite: pad.right);
       return Stack(clipBehavior: Clip.none, children: [
         // Le tapis
         Positioned(left: w * .06, right: w * .06, top: h * .10, bottom: h * .12, child: const _Tapis()),

@@ -2847,7 +2847,22 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
 
   // ------------------------------------------------------------------ affichage
   const ecrans = ['ecranAccueil', 'ecranConnexion', 'ecranSalon', 'ecranPartie'];
-  function montrerEcran(nom) { for (const e of ecrans) $(e).hidden = e !== nom; $('btnQuitter').hidden = nom === 'ecranAccueil'; document.body.classList.toggle('en-jeu', nom === 'ecranPartie'); Sons.surMenu(nom !== 'ecranPartie'); document.body.classList.toggle('accueil', nom === 'ecranAccueil'); document.body.classList.toggle('salon', nom === 'ecranSalon'); if (nom !== 'ecranSalon') { $('ecranSalon').classList.remove('qr-ouvert'); $('nonLusSalon').hidden = true; $('nonLusSalon').dataset.n = 0; } if (nom !== 'ecranAccueil') $('voileRejoindre').hidden = $('voileRobots').hidden = $('voileSalles').hidden = true; majPleinEcran(); if (nom !== 'ecranPartie') { tournerVu = false; fermerInvitationPaysage(); $('btnPause').hidden = $('voilePause').hidden = true; } }
+  // Bouton retour du téléphone (Android) pendant une partie : une entrée d'historique en plus, pour fermer la fenêtre
+  // ouverte ou demander « Quitter ? » au lieu de sortir du site d'un coup. Retirée au retour à l'accueil.
+  let gardeRetour = false, retourSilencieux = null;
+  function majGardeRetour(nom) {
+    const enJeu = nom !== 'ecranAccueil';
+    if (enJeu && !gardeRetour) { gardeRetour = true; history.pushState(history.state, '', location.href); }
+    else if (!enJeu && gardeRetour) { gardeRetour = false; retourSilencieux = location.href; history.back(); }
+  }
+  addEventListener('popstate', () => {
+    if (retourSilencieux !== null) { const u = retourSilencieux; retourSilencieux = null; if (location.href !== u) history.replaceState(null, '', u); return; }
+    if (!gardeRetour) return;
+    history.pushState(history.state, '', location.href);
+    if (!$('voile').hidden) { if ($('fenetre').dataset.type !== 'recap') fermerFenetre(); return; }
+    if (!$('btnQuitter').hidden) $('btnQuitter').click();
+  });
+  function montrerEcran(nom) { majGardeRetour(nom); for (const e of ecrans) $(e).hidden = e !== nom; $('btnQuitter').hidden = nom === 'ecranAccueil'; document.body.classList.toggle('en-jeu', nom === 'ecranPartie'); Sons.surMenu(nom !== 'ecranPartie'); document.body.classList.toggle('accueil', nom === 'ecranAccueil'); document.body.classList.toggle('salon', nom === 'ecranSalon'); if (nom !== 'ecranSalon') { $('ecranSalon').classList.remove('qr-ouvert'); $('nonLusSalon').hidden = true; $('nonLusSalon').dataset.n = 0; } if (nom !== 'ecranAccueil') $('voileRejoindre').hidden = $('voileRobots').hidden = $('voileSalles').hidden = true; majPleinEcran(); if (nom !== 'ecranPartie') { tournerVu = false; fermerInvitationPaysage(); $('btnPause').hidden = $('voilePause').hidden = true; } }
   // Plein écran (Android) : cache les barres du navigateur et bloque le téléphone en paysage.
   const peutPleinEcran = !!(document.fullscreenEnabled && document.documentElement.requestFullscreen);
   function majPleinEcran() {
