@@ -118,7 +118,8 @@ class _ParametresState extends State<_Parametres> {
       Bascule("Musique d'ambiance", pr['musique'] == true, (_) => _bascule('musique'), aide: 'Plus basse pendant les parties'),
       Bascule('Vibrations', pr['vibrations'] == true, (_) => _bascule('vibrations', () => app.vibrer(60)), aide: "Quand c'est à toi de jouer"),
       // Le micro des autres : coupé pour moi seul (eux s'entendent toujours). Aussi dans l'en-tête de la partie.
-      if (app.enLigne) Bascule('Couper le micro des autres', pr['sonAutresCoupe'] == true, (_) => _bascule('sonAutresCoupe'), aide: "Tu n'entends plus personne ; les autres s'entendent toujours"),
+      // Seuls les membres Kopo+ entendent la table : pour les autres, ce réglage n'aurait aucun effet.
+      if (app.enLigne && app.kopoPlus) Bascule('Couper le micro des autres', pr['sonAutresCoupe'] == true, (_) => _bascule('sonAutresCoupe'), aide: "Tu n'entends plus personne ; les autres s'entendent toujours"),
       const Titre3('Jeu'),
       choix('Ranger ma main', null, const [('couleur', 'Par couleur'), ('valeur', 'Par valeur')], pr['tri'] == 'valeur' ? 'valeur' : 'couleur', (v) { pr['tri'] = v; app.enregistrerPrefs(); setState(() {}); }),
       Bascule('Confirmer avant « Tout poser »', pr['confirmerToutPoser'] == true, (_) => _bascule('confirmerToutPoser'), aide: 'Évite de sortir par erreur'),
@@ -176,7 +177,10 @@ class _ParametresState extends State<_Parametres> {
         ]),
       ],
       const Ecart(10),
-      if (g == null)
+      // Rien tant que la configuration n'est pas lue : la ligne « Bientôt » ne s'affiche que si Google n'est vraiment pas branché.
+      if (app.config == null)
+        const SizedBox.shrink()
+      else if (g == null)
         Opacity(opacity: .6, child: Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Connexion Google', style: K.texte(15)), const Muet('Bientôt : pour garder tes pièces sur tous tes téléphones', taille: 12)])), const Ico('cadenas', taille: 22)]))
       else if (lie == true || app.avecGoogle) ...[
         Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Connecté avec Google', style: K.texte(15)), const Muet('Ton compte te suit sur tous tes téléphones', taille: 12)])), Text('✓', style: K.texte(18, couleur: K.good, poids: FontWeight.w700))]),
@@ -193,8 +197,13 @@ class _ParametresState extends State<_Parametres> {
       else
         Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Connexion Google', style: K.texte(15)), const Muet('Garde ton compte et tes pièces si tu changes de téléphone', taille: 12)])), Btn.principal('Se connecter', onTap: () => connecterGoogle(g))]),
       const Ecart(10),
-      Btn('Supprimer mon compte', large: true, onTap: () => demanderConfirmation("Ton pseudo, tes pièces d'essai, tes statistiques et tes réglages seront effacés de ce téléphone. C'est définitif.", () async {
-            if (app.enLigne) await Api.delete('/moi').catchError((_) => null);
+      // Le compte est effacé sur le serveur (pièces achetées et Kopo+ compris). Si le serveur ne répond pas, on ne touche à rien :
+      // sinon le joueur croirait son compte supprimé alors qu'il existe toujours.
+      Btn('Supprimer mon compte', large: true, onTap: () => demanderConfirmation('Ton compte Masano sera supprimé pour de bon : pseudo, pièces (même achetées), abonnement Kopo+, amis, progression et réglages. On ne pourra pas le récupérer.', () async {
+            if (app.enLigne && Api.compte != null) {
+              try { await Api.delete('/moi'); }
+              catch (e) { app.toast("Suppression impossible pour l'instant : ${messageErreur(e)} Ton compte n'a pas été supprimé.", Niv.echec); return; }
+            }
             await Stock.toutEffacer();
             app.quitter(false);
             app.ecran = 'splash';
@@ -213,7 +222,7 @@ class _ParametresState extends State<_Parametres> {
       ]),
       Btn('Remettre les réglages par défaut', large: true, onTap: () { app.prefs = Map.of(App.prefsDefaut); app.enregistrerPrefs(); setState(() {}); }),
       const Ecart(6),
-      Muet('Masano · version ${Api.version}', align: TextAlign.center, taille: 12),
+      Muet('Masano · version ${Api.version}${Api.build.isNotEmpty ? ' (${Api.build})' : ''}', align: TextAlign.center, taille: 12),
       const Ecart(10),
       Btn.principal('Fermer', large: true, onTap: app.fermerFenetre),
     ]);

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'commun/appareil.dart';
 import 'commun/sons.dart';
@@ -10,6 +11,7 @@ import 'commun/theme.dart';
 import 'ecrans/racine.dart';
 import 'etat.dart';
 import 'fenetres/branchement.dart';
+import 'reseau/api.dart';
 import 'reseau/google.dart';
 import 'reseau/push.dart';
 
@@ -17,6 +19,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Stock.init();
   await Appareil.lire();
+  try {
+    final p = await PackageInfo.fromPlatform();
+    if (p.version.isNotEmpty) Api.version = p.version;
+    Api.build = p.buildNumber;
+  } catch (_) {}
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: K.table));
   brancherFenetres();
   runApp(const Masano());

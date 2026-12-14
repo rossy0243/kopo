@@ -8368,7 +8368,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = 'ce20a06d088e'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = 'c673528b1fc9'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -11266,6 +11266,7 @@ svg .vb { transform-box: view-box; }
 
   // Écran Paramètres. ouvrirParametres() peut aussi être appelé depuis l'accueil.
   function iconeCadenas() { const t = document.createElement('template'); t.innerHTML = '<svg class="ico-k gris" viewBox="0 0 32 32" aria-hidden="true"><rect x="8" y="14" width="16" height="13" rx="2.5"/><path d="M11.5 14v-3.5a4.5 4.5 0 0 1 9 0V14M16 19v3"/></svg>'; return t.content.firstChild; }
+  const TEXTE_SUPPRESSION = 'Ton compte Masano sera supprimé pour de bon : pseudo, pièces (même achetées), abonnement Kopo+, amis, progression et réglages. On ne pourra pas le récupérer.';
   function ouvrirParametres() {
     const z = el('div', 'reglages');
     const titre = (t) => z.append(el('h3', null, t));
@@ -11290,7 +11291,8 @@ svg .vb { transform-box: view-box; }
     bascule('effetsSonores', 'Effets sonores', 'Cartes, tour, Katapss, chat', () => Sons.jouer('essai'));
     bascule('musique', 'Musique d\'ambiance', 'Plus basse pendant les parties', null);
     bascule('vibrations', 'Vibrations', 'Quand c\'est à toi de jouer', () => vibrer(60));
-    if (MICRO_ACTIF && MODE_SERVEUR) bascule('sonAutresCoupe', 'Couper le micro des autres', 'Tu n\'entends plus personne ; les autres s\'entendent toujours', () => vocal.basculerSon(!!prefs.sonAutresCoupe));
+    // Seuls les membres Kopo+ entendent la table : pour les autres, ce réglage n'aurait aucun effet.
+    if (MICRO_ACTIF && MODE_SERVEUR && compteLocal() && compteLocal().compte && compteLocal().compte.kopoPlus) bascule('sonAutresCoupe', 'Couper le micro des autres', 'Tu n\'entends plus personne ; les autres s\'entendent toujours', () => vocal.basculerSon(!!prefs.sonAutresCoupe));
     titre('Jeu');
     choix('tri', 'Ranger ma main', null, [['couleur', 'Par couleur'], ['valeur', 'Par valeur']]);
     bascule('confirmerToutPoser', 'Confirmer avant « Tout poser »', 'Évite de sortir par erreur', null);
@@ -11345,8 +11347,13 @@ svg .vb { transform-box: view-box; }
     z.append(zoneGoogle);
     dessinerConnexionGoogle(zoneGoogle);
     const supprimer = el('button', 'btn', 'Supprimer mon compte');
-    supprimer.onclick = () => demanderConfirmation('Ton pseudo, tes pièces d\'essai, tes statistiques et tes réglages seront effacés de ce téléphone. C\'est définitif.', async () => {
-      if (compteLocal()) await apiJoueur('/moi', 'DELETE').catch(() => {});
+    // Le compte est effacé sur le serveur (pièces achetées et Kopo+ compris). Si le serveur ne répond pas, on ne touche à rien :
+    // sinon le joueur croirait son compte supprimé alors qu'il existe toujours.
+    supprimer.onclick = () => demanderConfirmation(TEXTE_SUPPRESSION, async () => {
+      if (compteLocal()) {
+        try { await apiJoueur('/moi', 'DELETE'); }
+        catch (e) { toast('Suppression impossible pour l\'instant : ' + e.message + ' Ton compte n\'a pas été supprimé.', 'echec'); return; }
+      }
       try { Object.keys(localStorage).filter((k) => k.startsWith('kopo')).forEach((k) => localStorage.removeItem(k)); sessionStorage.clear(); } catch (e) {}
       location.reload();
     }, { titre: 'Supprimer ?', oui: 'Oui, tout supprimer' });
@@ -13949,9 +13956,10 @@ svg .vb { transform-box: view-box; }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) relireConfig(); });
   async function dessinerConnexionGoogle(zone) {
     const ligneG = (texte, aide, controle) => { const l = el('div', 'reglage-ligne'), s2 = el('span', null, texte); if (aide) s2.append(el('small', null, aide)); l.append(s2, controle); zone.replaceChildren(l); return l; };
-    ligneG('Connexion Google', 'Bientôt : pour garder tes pièces sur tous tes téléphones', iconeCadenas()).classList.add('bientot');
+    // Rien tant que la configuration n'est pas lue : la ligne « Bientôt » ne s'affiche que si Google n'est vraiment pas branché.
+    zone.replaceChildren();
     const cfg = await lireConfig();
-    if (!cfg || !cfg.google) return;
+    if (!cfg || !cfg.google) { ligneG('Connexion Google', 'Bientôt : pour garder tes pièces sur tous tes téléphones', iconeCadenas()).classList.add('bientot'); return; }
     const c = compteLocal();
     if (c) {
       try {
