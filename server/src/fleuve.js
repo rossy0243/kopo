@@ -544,7 +544,11 @@ function creerFleuve(base, reglages, comptes, social = null) {
       const e = { ...recetteDe(x), d, testeur: rec.testeur };
       const l = await G.essaisEtoiles(e, rec);
       const taux = Math.round((100 * l.filter((r) => r.reussi).length) / Math.max(1, l.length));
-      await ecrireEtape(fleuve, { ...e, ...G.niveauDe(d), taux, seuils: G.seuilsDe(l, rec), seuilsV: G.SEUILS_VERSION, horsCible: Math.abs(taux - (e.vise || taux)) > rec.tolerance, modifie: true }, x.publie);
+      // Étape déjà publiée : les seuils ne montent jamais (les joueurs ne perdent rien), et ceux qui ont déjà le
+      // score des nouveaux seuils gagnent les étoiles qui manquaient.
+      const seuils = x.publie ? G.seuilsSansMonter(G.seuilsDe(l, rec), e.seuils) : G.seuilsDe(l, rec);
+      await ecrireEtape(fleuve, { ...e, ...G.niveauDe(d), taux, seuils, seuilsV: G.SEUILS_VERSION, horsCible: Math.abs(taux - (e.vise || taux)) > rec.tolerance, modifie: true }, x.publie);
+      if (x.publie) await accorderEtoiles(fleuve, Math.trunc(Number(numero)), seuils);
       return (await api.etapesAdmin(fleuve, biefDe(numero))).find((y) => y.numero === numero);
     },
 
@@ -564,9 +568,7 @@ function creerFleuve(base, reglages, comptes, social = null) {
           [x.fleuve, x.numero, x.version, JSON.stringify({ ...e, seuils, seuilsV: G.SEUILS_VERSION })]);
         if (!m.rows.length) continue;
         faites++;
-        const u = await base.query(`UPDATE fleuve_etoiles SET etoiles = 1 + (score >= $3)::int + (score >= $4)::int, maj_le = now()
-          WHERE fleuve = $1 AND numero = $2 AND etoiles > 0 AND 1 + (score >= $3)::int + (score >= $4)::int > etoiles RETURNING compte_id`, [x.fleuve, x.numero, seuils.deux, seuils.trois]);
-        etoiles += u.rows.length;
+        etoiles += await accorderEtoiles(x.fleuve, x.numero, seuils);
       }
       if (faites) console.log(`Fleuve : seuils d'étoiles recalculés sur ${faites} étape(s), ${etoiles} joueur(s) gagnent des étoiles.`);
       return { faites, etoiles };
@@ -610,6 +612,13 @@ function creerFleuve(base, reglages, comptes, social = null) {
     },
   };
 
+  // Seuils d'une étape abaissés : les joueurs qui l'ont réussie avec un score assez haut gagnent les étoiles qui
+  // manquaient (jamais moins qu'avant). Renvoie le nombre de joueurs servis.
+  async function accorderEtoiles(fleuve, numero, seuils) {
+    const u = await base.query(`UPDATE fleuve_etoiles SET etoiles = 1 + (score >= $3)::int + (score >= $4)::int, maj_le = now()
+      WHERE fleuve = $1 AND numero = $2 AND etoiles > 0 AND 1 + (score >= $3)::int + (score >= $4)::int > etoiles RETURNING compte_id`, [fleuve, numero, seuils.deux, seuils.trois]);
+    return u.rows.length;
+  }
   function recetteDe(row) { const r = row.recette; return typeof r === 'string' ? JSON.parse(r) : r; }
   async function lireEtape(fleuve, numero) {
     if (!G.FLEUVES[fleuve]) throw erreur('Fleuve inconnu.');

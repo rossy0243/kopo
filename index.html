@@ -8368,7 +8368,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = 'ce20a06d088e'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = '685ce9a73c57'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -12390,7 +12390,8 @@ svg .vb { transform-box: view-box; }
     if (r.reussi && f && f.courante && f.courante > r.numero) { glisseFleuve[r.fleuve] = r.numero; biefVu[r.fleuve] = f.bief; }
     if (r.reussi && r.biefTermine && f) brumeFleuve[r.fleuve] = f.bief;
     if (r.reussi && f && f.courante && f.courante !== r.numero) { const b = el('button', 'btn principal large', `Étape ${f.courante}`); b.onclick = () => ouvrirEtapeFleuve(r.fleuve, f.courante); boutons.push(b); }
-    if (r.pagaies.restantes > 0 && (!r.reussi || r.etoiles < 3)) { const b = el('button', 'btn' + (r.reussi ? '' : ' principal') + ' large', r.reussi ? 'Rejouer pour plus d\'étoiles' : 'Réessayer'); b.onclick = () => ouvrirEtapeFleuve(r.fleuve, r.numero); boutons.push(b); }
+    // Déjà 3 étoiles (d'un essai d'avant) : rien à gagner en rejouant.
+    if (r.pagaies.restantes > 0 && (!r.reussi || Math.max(r.etoiles, r.etoilesAvant || 0) < 3)) { const b = el('button', 'btn' + (r.reussi ? '' : ' principal') + ' large', r.reussi ? 'Rejouer pour plus d\'étoiles' : 'Réessayer'); b.onclick = () => ouvrirEtapeFleuve(r.fleuve, r.numero); boutons.push(b); }
     else if (!r.reussi) { const b = boutonPagaie(etatFleuve ? etatFleuve.pagaies : r.pagaies, () => ouvrirEtapeFleuve(r.fleuve, r.numero)); if (b) boutons.push(b); }
     const carte = el('button', 'btn large', 'Voir la carte'); carte.onclick = () => (etatFleuve ? afficherCarteFleuve(r.fleuve) : ouvrirFleuve(r.fleuve));
     ouvrirFenetre([z, ...boutons, carte]);

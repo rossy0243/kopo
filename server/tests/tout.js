@@ -2666,6 +2666,9 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual((await api('/admin/api/fleuve/congo/biefs/1/publier', { methode: 'POST', jeton: adminJeton })).statut, 200);
     const m = await api('/admin/api/fleuve/congo/etapes/3/modifier', { methode: 'POST', jeton: adminJeton, corps: { d: 2 } });
     assert.deepStrictEqual([m.statut, m.json.d, m.json.publie], [200, 2, true]);
+    // Étape publiée : les nouveaux seuils ne montent jamais.
+    assert.ok(m.json.seuils.deux <= etapes[2].seuils.deux && m.json.seuils.trois <= etapes[2].seuils.trois, 'seuils jamais relevés');
+    assert.ok(m.json.seuils.deux >= 1 && m.json.seuils.trois >= m.json.seuils.deux, 'seuils dans l\'ordre');
     assert.ok((await api('/admin/api/journal', { jeton: adminJeton })).json.some((x) => x.action === 'fleuve:publier'));
   });
   await test('Fleuve : les seuils d\'étoiles d\'avant sont recalculés une fois, jamais relevés', async () => {
