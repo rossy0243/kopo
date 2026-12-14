@@ -180,7 +180,7 @@ void inviterDepuisSalon(String code) {
         Charge<List>(
           charger: () async => (await Api.get('/amis') as List)..sort((x, y) => (y['en_ligne'] == true ? 1 : 0) - (x['en_ligne'] == true ? 1 : 0)),
           builder: (context, amis, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (amis.isEmpty) Text("Pas encore d'amis. Ajoute-les dans Paramètres → Mes amis.", style: K.texte(14)),
+            if (amis.isEmpty) Text("Pas encore d'amis. Ajoute-les avec le bouton Amis de l'accueil.", style: K.texte(14)),
             for (final a in amis) _LigneInviter(a as Map, code),
           ]),
         ),
