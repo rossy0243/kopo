@@ -716,9 +716,26 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual(enLigne.find((x) => x.id === ancien.roomId).mise, null);
     await assert.rejects(client.joinById(a.roomId, { jeton: pauvre.jeton, code: 'ABCD' }), /sans code/);
     await assert.rejects(client.create('kopo-mise', { jeton: riche.jeton, publique: true, taille: 4, mise: 'platine' }));
+    // À 2, le gagnant ne ferait que récupérer sa mise : pas de table à mise de 2 (Kopo et Inter).
+    await assert.rejects(client.joinOrCreate('kopo-mise', { jeton: riche.jeton, publique: true, taille: 2, mise: 'bronze' }), /3 joueurs au moins/);
+    await assert.rejects(client.joinOrCreate('inter8-mise', { jeton: riche.jeton, publique: true, taille: 2, mise: 'bronze' }), /3 joueurs au moins/);
     const cfg = (await api('/api/config')).json;
-    assert.deepStrictEqual([cfg.tables.bronze, cfg.deblocage, cfg.pot.maison, cfg.remiseAFlot], [50, 10, 15, 20]);
+    assert.deepStrictEqual([cfg.tables.bronze, cfg.deblocage, cfg.miseJoueursMin, cfg.pot.maison, cfg.remiseAFlot], [50, 10, 3, 15, 20]);
     await a.leave(); await ancien.leave();
+  });
+  await test('compteur en ligne : joueurs à table + joueurs sur l\'accueil, chacun une seule fois', async () => {
+    const client = new Client(URL_.replace('http', 'ws'));
+    const base0 = (await api('/api/en-ligne')).json.joueurs;
+    const x = await invite('CompteurA');
+    const r = await client.joinOrCreate('kopo', { jeton: x.jeton, publique: true, taille: 4 });
+    r.onMessage('vue', () => {}); r.onMessage('erreur', () => {});
+    await attendre(100);
+    assert.strictEqual((await api('/api/en-ligne')).json.joueurs, base0 + 1, 'le joueur à table');
+    assert.strictEqual((await api('/api/en-ligne?moi=' + x.compte.id)).json.joueurs, base0 + 1, 'à table et sur l\'accueil : une seule fois');
+    assert.strictEqual((await api('/api/en-ligne?moi=appareil-sans-compte')).json.joueurs, base0 + 2, 'un visiteur de l\'accueil compte');
+    assert.strictEqual((await api('/api/en-ligne?moi=appareil-sans-compte')).json.joueurs, base0 + 2, 'relire ne le compte pas deux fois');
+    assert.strictEqual((await api('/api/en-ligne?moi=' + encodeURIComponent('<b>'))).json.joueurs, base0 + 2, 'id invalide ignoré');
+    await r.leave();
   });
 
   console.log('Ligue classée et saisons');

@@ -1,7 +1,7 @@
 // API des joueurs (application web et mobile).
 'use strict';
 const express = require('express');
-const { DEBLOCAGE } = require('./salle-kopo');
+const { DEBLOCAGE, MISE_JOUEURS_MIN } = require('./salle-kopo');
 const { etatJeuPour, NOMS_JEUX, communautesPubliques, versionPlusRecente, PLATEFORMES, evenementEnCours, totauxCahier, annonceVisible } = require('./reglages');
 // Texte de l'annonce d'un événement : « 🎉 Week-end doré : pièces x2 sur les tables gratuites et bonus du jour x2, jusqu'à dimanche 22 h. »
 const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -83,7 +83,7 @@ function routesJoueurs({ base, auth, comptes, reglages, ligue, social, parcours,
     // quand aucune annonce de l'admin n'est affichée.
     const ev = evenementEnCours(t.evenement);
     const annonce = annonceVisible(t.annonce) ? t.annonce.texte : ev ? texteEvenement(ev) : null;
-    res.json({ jeux, annonce, evenement: ev ? { nom: ev.nom, fin: ev.fin, pieces: ev.pieces, bonus: ev.bonus } : null, maintenance: t.maintenance.active ? t.maintenance.message : null, versionMin: t.versionMin, tables: t.tables, deblocage: DEBLOCAGE, pot: t.pot, remiseAFlot: t.remiseAFlot.seuil, messages: t.messagesRapides,
+    res.json({ jeux, annonce, evenement: ev ? { nom: ev.nom, fin: ev.fin, pieces: ev.pieces, bonus: ev.bonus } : null, maintenance: t.maintenance.active ? t.maintenance.message : null, versionMin: t.versionMin, tables: t.tables, deblocage: DEBLOCAGE, miseJoueursMin: MISE_JOUEURS_MIN, pot: t.pot, remiseAFlot: t.remiseAFlot.seuil, messages: t.messagesRapides,
       cahierTotaux: totauxCahier(t.cahierTotaux), // montants d'élimination du Cahier [petit, grand] (boutons du site et de l'appli)
       rythme: t.rythme, // temps entre les coups (Réglages > Rythme des parties), pour les parties que le site fait tourner lui-même
       cahier: t.cahier, // barème du mode Cahier (Pilotage), pour les parties que le site fait tourner lui-même

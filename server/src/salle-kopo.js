@@ -2,7 +2,7 @@
 // Toute la logique de jeu reste dans src/kopo-salle.js et src/inter8-salle.js (la même que sur le
 // téléphone de l'hôte) : le serveur leur passe les messages des joueurs et envoie à chacun SA vue.
 // Les salles « inter8 » sont des salles Inter (8) : entre amis (code) ou publiques gratuites.
-// Pas encore de tables à mise, de Match du jour, de ligue ni de parcours pour Inter (8).
+// Pas encore de Match du jour ni de ligue pour Inter (8).
 'use strict';
 const { Room, matchMaker } = require('colyseus');
 const SK = require('../../src/kopo-salle.js');
@@ -19,6 +19,7 @@ const salles = new Set(); // salles ouvertes (tableau de bord : en direct)
 const LETTRES = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 // Tables à mise (strategie-pieces §4.1) : un niveau se débloque quand on a 10 fois la mise.
 const DEBLOCAGE = 10;
+const MISE_JOUEURS_MIN = 3; // une salle de 2 à mise ne rapporte rien au gagnant
 const NOMS_TABLES = { bronze: 'Bronze', argent: 'Argent', or: 'Or', diamant: 'Diamant' };
 const ERREUR_GOOGLE = 'Connecte-toi avec Google pour jouer en ligne ou entre amis. Sans compte, tu peux jouer contre les robots.';
 // Salles publiques complétées par des robots : leurs prénoms (toujours affichés « Robot <prénom> »).
@@ -91,6 +92,8 @@ class SalleKopo extends Room {
       const tables = SalleKopo.services.reglages.get('tables') || {};
       const montant = Math.trunc(Number(tables[options.mise]));
       if (!this.publique || !NOMS_TABLES[options.mise] || !(montant > 0)) throw new Error('Table à mise inconnue.');
+      // À 2, le pot (2 mises, moins la maison et la 3e place) ne rend au gagnant que sa propre mise : 3 joueurs au moins.
+      if (this.taille < MISE_JOUEURS_MIN) throw new Error(`Une table à mise se joue à ${MISE_JOUEURS_MIN} joueurs au moins.`);
       this.mise = { niveau: options.mise, montant };
     }
     if (this.entrainement) {
@@ -700,4 +703,4 @@ function salleParCode(code) {
   return null;
 }
 
-module.exports = { SalleKopo, salles, DEBLOCAGE, reprendre, salleParCode, optionsEntrainement };
+module.exports = { SalleKopo, salles, DEBLOCAGE, MISE_JOUEURS_MIN, reprendre, salleParCode, optionsEntrainement };
