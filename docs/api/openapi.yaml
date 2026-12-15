@@ -1253,7 +1253,16 @@ paths:
     get:
       tags: [Salles]
       summary: Joueurs connectés et salles publiques ouvertes
+      description: >-
+        joueurs = joueurs assis à une table + joueurs qui regardent l'accueil (lu avec moi dans les 20 dernières secondes),
+        chacun compté une seule fois.
       security: [{}]
+      parameters:
+        - name: moi
+          in: query
+          required: false
+          description: Id du compte (ou de l'appareil sans compte) qui lit le compteur depuis l'accueil.
+          schema: { type: string, pattern: '^[\w-]{4,64}$' }
       responses:
         '200':
           description: En ligne

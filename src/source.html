@@ -1769,7 +1769,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
   <section class="hub" id="ecranAccueil" hidden>
     <div class="hub-haut">
       <div class="logo"><img class="marque" src="icons/masano-logo.svg" alt=""><span>MASANO</span></div>
-      <button class="bourse" id="btnBourse" title="Tes pièces d'essai"><span class="piece" aria-hidden="true">M</span><span class="bourse-txt"><b id="solde">500</b><small>pièces d'essai</small></span><i class="bourse-plus" id="boursePlus" aria-hidden="true" hidden>+</i></button>
+      <button class="bourse" id="btnBourse" title="Tes pièces"><span class="piece" aria-hidden="true">M</span><span class="bourse-txt"><b id="solde">500</b><small>pièces</small></span><i class="bourse-plus" id="boursePlus" aria-hidden="true" hidden>+</i></button>
       <button class="btn-amis" id="btnAmis" title="Amis" aria-label="Amis" hidden><svg class="ico"><use href="#i-amis"/></svg><i class="compte" id="compteAmis" hidden></i></button>
       <label class="profil" id="profil" title="Ton pseudo">
         <span class="avatar" id="avatar"><b id="avatarLettre">?</b><i class="niveau-pastille" id="niveauPastille" hidden></i></span>
@@ -2406,6 +2406,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
   // Tables à mise (serveur) : Gratuit, Bronze, Argent, Or, Diamant. Un niveau s'ouvre avec 10 fois la mise.
   const NIVEAUX_MISE = [['bronze', 'Bronze'], ['argent', 'Argent'], ['or', 'Or'], ['diamant', 'Diamant']];
   function tablesMise() { return MODE_SERVEUR && configServeur && configServeur.tables ? configServeur.tables : null; }
+  const miseJoueursMin = () => (configServeur && configServeur.miseJoueursMin) || 3;
   const seuilMise = (n) => (tablesMise()[n] || 0) * ((configServeur && configServeur.deblocage) || 10);
   // Le niveau choisi (retenu sur le téléphone), ou null pour une table gratuite. Un niveau devenu trop cher repasse en gratuit.
   function miseActive() {
@@ -2429,10 +2430,10 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     box.replaceChildren(bouton(null, 'Gratuit', 'sans mise', true),
       ...NIVEAUX_MISE.filter(([n]) => t[n] > 0).map(([n, nom]) => bouton(n, nom, formatPieces(t[n]), soldeAffiche() >= seuilMise(n))));
     const pot = (configServeur && configServeur.pot) || {};
-    if (active) aide.textContent = `Mise de ${formatPieces(t[active])} pièces par partie. Le pot va au 1er (${pot.vainqueur} %), au 2e (${pot.deuxieme} %) et au 3e (${pot.troisieme} %). Quitter en cours, c'est perdre sa mise.`;
+    if (active) aide.textContent = `Mise de ${formatPieces(t[active])} pièces par partie. Le pot va au 1er (${pot.vainqueur} %), au 2e (${pot.deuxieme} %) et au 3e (${pot.troisieme} %). Quitter en cours, c'est perdre sa mise. Salles de ${miseJoueursMin()} joueurs et plus.`;
     else {
       const prochain = NIVEAUX_MISE.find(([n]) => t[n] > 0 && soldeAffiche() < seuilMise(n));
-      aide.textContent = 'Partie gratuite : tu gagnes des pièces à chaque manche.' + (prochain ? ` Table ${prochain[1]} dès ${formatPieces(seuilMise(prochain[0]))} pièces.` : '');
+      aide.textContent = 'Partie gratuite : tu gagnes des pièces à chaque manche, sauf si des robots complètent la table.' + (prochain ? ` Table ${prochain[1]} dès ${formatPieces(seuilMise(prochain[0]))} pièces.` : '');
     }
   }
   function dessinerSalles() {
@@ -2450,7 +2451,9 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     const grande = jeuChoisi() === 'inter8' ? SI.MAX : 9;
     $('sallesVedette').replaceChildren(bouton(5, 'principal', 'Table rapide', '5 joueurs · 5 min environ'), bouton(grande, null, 'Grande table', grande + ' joueurs · partie longue'));
     const box = $('choixSalles'); box.replaceChildren(); box.classList.add('petits');
-    for (const t of TAILLES) if (t !== 5 && t < grande) box.append(bouton(t));
+    // Table à mise : pas de salle de 2 (le gagnant ne ferait que récupérer sa mise).
+    const min = miseActive() ? miseJoueursMin() : 2;
+    for (const t of TAILLES) if (t !== 5 && t < grande && t >= min) box.append(bouton(t));
   }
 
   // Rejoint la salle publique la plus remplie de cette taille ; s'il n'y en a pas, en crée une.
@@ -2686,7 +2689,9 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     // Pendant une partie, personne ne voit ce compteur : pas d'appel au serveur toutes les 8 s (comme l'appli).
     if (document.body.classList.contains('en-jeu')) return;
     try {
-      const j = await (await fetch(SERVEUR + '/api/en-ligne')).json();
+      // ?moi= : ce joueur regarde l'accueil, il compte « en ligne » (son id de compte, comme à table, pour ne compter qu'une fois).
+      const c = stock.lire('kopo-compte-serveur'), moi = (c && c.serveur === SERVEUR && c.compte && c.compte.id) || monId;
+      const j = await (await fetch(SERVEUR + '/api/en-ligne?moi=' + encodeURIComponent(moi))).json();
       lobbyServeur.joueurs = j.joueurs || 0;
       lobbyServeur.salles = (j.sallesOuvertes || []).filter((x) => TAILLES.includes(x.taille));
       lobbyServeur.lu = true;
@@ -2847,7 +2852,22 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
 
   // ------------------------------------------------------------------ affichage
   const ecrans = ['ecranAccueil', 'ecranConnexion', 'ecranSalon', 'ecranPartie'];
-  function montrerEcran(nom) { for (const e of ecrans) $(e).hidden = e !== nom; $('btnQuitter').hidden = nom === 'ecranAccueil'; document.body.classList.toggle('en-jeu', nom === 'ecranPartie'); Sons.surMenu(nom !== 'ecranPartie'); document.body.classList.toggle('accueil', nom === 'ecranAccueil'); document.body.classList.toggle('salon', nom === 'ecranSalon'); if (nom !== 'ecranSalon') { $('ecranSalon').classList.remove('qr-ouvert'); $('nonLusSalon').hidden = true; $('nonLusSalon').dataset.n = 0; } if (nom !== 'ecranAccueil') $('voileRejoindre').hidden = $('voileRobots').hidden = $('voileSalles').hidden = true; majPleinEcran(); if (nom !== 'ecranPartie') { tournerVu = false; fermerInvitationPaysage(); $('btnPause').hidden = $('voilePause').hidden = true; } }
+  // Bouton retour du téléphone (Android) pendant une partie : une entrée d'historique en plus, pour fermer la fenêtre
+  // ouverte ou demander « Quitter ? » au lieu de sortir du site d'un coup. Retirée au retour à l'accueil.
+  let gardeRetour = false, retourSilencieux = null;
+  function majGardeRetour(nom) {
+    const enJeu = nom !== 'ecranAccueil';
+    if (enJeu && !gardeRetour) { gardeRetour = true; history.pushState(history.state, '', location.href); }
+    else if (!enJeu && gardeRetour) { gardeRetour = false; retourSilencieux = location.href; history.back(); }
+  }
+  addEventListener('popstate', () => {
+    if (retourSilencieux !== null) { const u = retourSilencieux; retourSilencieux = null; if (location.href !== u) history.replaceState(null, '', u); return; }
+    if (!gardeRetour) return;
+    history.pushState(history.state, '', location.href);
+    if (!$('voile').hidden) { if ($('fenetre').dataset.type !== 'recap') fermerFenetre(); return; }
+    if (!$('btnQuitter').hidden) $('btnQuitter').click();
+  });
+  function montrerEcran(nom) { majGardeRetour(nom); for (const e of ecrans) $(e).hidden = e !== nom; $('btnQuitter').hidden = nom === 'ecranAccueil'; document.body.classList.toggle('en-jeu', nom === 'ecranPartie'); Sons.surMenu(nom !== 'ecranPartie'); document.body.classList.toggle('accueil', nom === 'ecranAccueil'); document.body.classList.toggle('salon', nom === 'ecranSalon'); if (nom !== 'ecranSalon') { $('ecranSalon').classList.remove('qr-ouvert'); $('nonLusSalon').hidden = true; $('nonLusSalon').dataset.n = 0; } if (nom !== 'ecranAccueil') $('voileRejoindre').hidden = $('voileRobots').hidden = $('voileSalles').hidden = true; majPleinEcran(); if (nom !== 'ecranPartie') { tournerVu = false; fermerInvitationPaysage(); $('btnPause').hidden = $('voilePause').hidden = true; } }
   // Plein écran (Android) : cache les barres du navigateur et bloque le téléphone en paysage.
   const peutPleinEcran = !!(document.fullscreenEnabled && document.documentElement.requestFullscreen);
   function majPleinEcran() {
@@ -5053,6 +5073,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
 
   // Écran Paramètres. ouvrirParametres() peut aussi être appelé depuis l'accueil.
   function iconeCadenas() { const t = document.createElement('template'); t.innerHTML = '<svg class="ico-k gris" viewBox="0 0 32 32" aria-hidden="true"><rect x="8" y="14" width="16" height="13" rx="2.5"/><path d="M11.5 14v-3.5a4.5 4.5 0 0 1 9 0V14M16 19v3"/></svg>'; return t.content.firstChild; }
+  const TEXTE_SUPPRESSION = 'Ton compte Masano sera supprimé pour de bon : pseudo, pièces (même achetées), abonnement Kopo+, amis, progression et réglages. On ne pourra pas le récupérer.';
   function ouvrirParametres() {
     const z = el('div', 'reglages');
     const titre = (t) => z.append(el('h3', null, t));
@@ -5077,7 +5098,8 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     bascule('effetsSonores', 'Effets sonores', 'Cartes, tour, Katapss, chat', () => Sons.jouer('essai'));
     bascule('musique', 'Musique d\'ambiance', 'Plus basse pendant les parties', null);
     bascule('vibrations', 'Vibrations', 'Quand c\'est à toi de jouer', () => vibrer(60));
-    if (MICRO_ACTIF && MODE_SERVEUR) bascule('sonAutresCoupe', 'Couper le micro des autres', 'Tu n\'entends plus personne ; les autres s\'entendent toujours', () => vocal.basculerSon(!!prefs.sonAutresCoupe));
+    // Seuls les membres Kopo+ entendent la table : pour les autres, ce réglage n'aurait aucun effet.
+    if (MICRO_ACTIF && MODE_SERVEUR && compteLocal() && compteLocal().compte && compteLocal().compte.kopoPlus) bascule('sonAutresCoupe', 'Couper le micro des autres', 'Tu n\'entends plus personne ; les autres s\'entendent toujours', () => vocal.basculerSon(!!prefs.sonAutresCoupe));
     titre('Jeu');
     choix('tri', 'Ranger ma main', null, [['couleur', 'Par couleur'], ['valeur', 'Par valeur']]);
     bascule('confirmerToutPoser', 'Confirmer avant « Tout poser »', 'Évite de sortir par erreur', null);
@@ -5132,8 +5154,13 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     z.append(zoneGoogle);
     dessinerConnexionGoogle(zoneGoogle);
     const supprimer = el('button', 'btn', 'Supprimer mon compte');
-    supprimer.onclick = () => demanderConfirmation('Ton pseudo, tes pièces d\'essai, tes statistiques et tes réglages seront effacés de ce téléphone. C\'est définitif.', async () => {
-      if (compteLocal()) await apiJoueur('/moi', 'DELETE').catch(() => {});
+    // Le compte est effacé sur le serveur (pièces achetées et Kopo+ compris). Si le serveur ne répond pas, on ne touche à rien :
+    // sinon le joueur croirait son compte supprimé alors qu'il existe toujours.
+    supprimer.onclick = () => demanderConfirmation(TEXTE_SUPPRESSION, async () => {
+      if (compteLocal()) {
+        try { await apiJoueur('/moi', 'DELETE'); }
+        catch (e) { toast('Suppression impossible pour l\'instant : ' + e.message + ' Ton compte n\'a pas été supprimé.', 'echec'); return; }
+      }
       try { Object.keys(localStorage).filter((k) => k.startsWith('kopo')).forEach((k) => localStorage.removeItem(k)); sessionStorage.clear(); } catch (e) {}
       location.reload();
     }, { titre: 'Supprimer ?', oui: 'Oui, tout supprimer' });
@@ -5829,7 +5856,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       l.append(li);
     });
     z.append(l);
-    if (!c.amis) z.append(el('small', 'muted', 'Ajoute des amis (Paramètres → Mes amis) pour faire la course avec eux.'));
+    if (!c.amis) z.append(el('small', 'muted', 'Ajoute des amis (bouton Amis de l\'accueil) pour faire la course avec eux.'));
     else if (c.lignes.length < 2) z.append(el('small', 'muted', 'Aucun de tes amis n\'a encore gagné d\'étoile cette semaine : il faut au moins un rival pour gagner.'));
     z.append(el('small', 'muted', `Fin dans ${finCourse(c.finMs)}.`));
     const retour = el('button', 'btn large', 'Retour à la carte'); retour.onclick = () => afficherCarteFleuve(cle);
@@ -6664,7 +6691,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     ouvrirFenetre([el('h2', null, 'Inviter un ami'), liste, f]);
     try {
       const amis = await apiJoueur('/amis');
-      if (!amis.length) liste.append(el('li', null, 'Pas encore d\'amis. Ajoute-les dans Paramètres → Mes amis.'));
+      if (!amis.length) liste.append(el('li', null, 'Pas encore d\'amis. Ajoute-les avec le bouton Amis de l\'accueil.'));
       amis.sort((x, y) => Number(y.en_ligne) - Number(x.en_ligne));
       for (const a of amis) {
         const li = el('li'), t = el('span', null, a.pseudo + ' ');
@@ -6912,7 +6939,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       return b;
     });
     const non = el('button', 'btn large', 'Retour'); non.onclick = ouvrirBoutique;
-    ouvrirFenetre([corps, ...boutons, el('small', 'muted', 'Paiement en francs congolais (mobile money) : bientôt.'), non], 'boutique');
+    ouvrirFenetre([corps, ...boutons, non], 'boutique');
   }
 
   // Page « Recharger » (23/11) : pièces et Kopo+ au même endroit, à partager sur WhatsApp (masano.online/recharger/,
@@ -7143,7 +7170,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       };
       g.append(b);
     }
-    z.append(packs, g, el('p', 'st-note', !E.actif ? 'Les stickers animés arrivent bientôt.' : 'Les stickers grisés arrivent bientôt en boutique.'));
+    z.append(packs, g, el('p', 'st-note', !E.actif ? 'Les stickers animés arrivent bientôt.' : E.vente ? 'Les stickers grisés s\'achètent avec tes pièces dans la boutique.' : 'Les stickers grisés arrivent bientôt en boutique.'));
   }
   // Ce qu'il reste après un envoi (message « stickers » du serveur).
   window.addEventListener('kopo-stickers', (e) => {
@@ -7737,9 +7764,10 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
   document.addEventListener('visibilitychange', () => { if (!document.hidden) relireConfig(); });
   async function dessinerConnexionGoogle(zone) {
     const ligneG = (texte, aide, controle) => { const l = el('div', 'reglage-ligne'), s2 = el('span', null, texte); if (aide) s2.append(el('small', null, aide)); l.append(s2, controle); zone.replaceChildren(l); return l; };
-    ligneG('Connexion Google', 'Bientôt : pour garder tes pièces sur tous tes téléphones', iconeCadenas()).classList.add('bientot');
+    // Rien tant que la configuration n'est pas lue : la ligne « Bientôt » ne s'affiche que si Google n'est vraiment pas branché.
+    zone.replaceChildren();
     const cfg = await lireConfig();
-    if (!cfg || !cfg.google) return;
+    if (!cfg || !cfg.google) { ligneG('Connexion Google', 'Bientôt : pour garder tes pièces sur tous tes téléphones', iconeCadenas()).classList.add('bientot'); return; }
     const c = compteLocal();
     if (c) {
       try {
@@ -8583,6 +8611,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
   }
   $('btnInstaller').onclick = installer;
   const texteCadeauInstallation = () => 'Cadeau : ' + CADEAU_INSTALLATION + ' pièces la première fois que tu ouvres Masano depuis son icône.';
+  const LIEN_GOOGLE_PLAY = 'https://play.google.com/store/apps/details?id=com.masano.masano';
   function guideInstallation() {
     const etapes = el('ol', 'guide-ios');
     const etape = (morceaux, ico) => { const li = el('li'), t = el('span'); t.append(...morceaux); li.append(t, icone(ico)); return li; };
@@ -8604,7 +8633,11 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     const fait = el('button', 'btn principal large', 'C\'est fait');
     fait.onclick = () => { stock.ecrire('kopo-installe', true); majBoutonInstaller(); fermerFenetre(); };
     const google = el('div'); google.style.display = 'contents';
-    ouvrirFenetre([el('h2', null, 'Installer le jeu'), el('p', null, (IOS ? 'Sur iPhone' : 'Sur ton téléphone') + ', ça se fait en 3 gestes depuis ' + nav + ' :'), etapes, el('p', null, texteCadeauInstallation()), google, aide, copier, fait]);
+    // Android : l'appli est sur Google Play, proposée en premier (le raccourci du navigateur reste possible en dessous).
+    const play = el('a', 'btn principal large', 'Installer depuis Google Play');
+    play.href = LIEN_GOOGLE_PLAY; play.target = '_blank'; play.rel = 'noopener';
+    const enTete = /Android/i.test(navigator.userAgent) && !IOS ? [play, el('p', null, 'Ou ajoute le jeu à ton écran d\'accueil en 3 gestes depuis ' + nav + ' :')] : [el('p', null, (IOS ? 'Sur iPhone' : 'Sur ton téléphone') + ', ça se fait en 3 gestes depuis ' + nav + ' :')];
+    ouvrirFenetre([el('h2', null, 'Installer le jeu'), ...enTete, etapes, el('p', null, texteCadeauInstallation()), google, aide, copier, fait]);
     // L'appli installée sur iPhone ne voit pas les données de Safari : un invité y repartirait de zéro.
     if (MODE_SERVEUR && IOS) (async () => {
       try {
@@ -8675,7 +8708,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     });
   }
   // Navigateur Android avec un lien du jeu : bandeau pour passer dans l'appli Masano (si elle n'est pas
-  // installée, Android ouvre la page de téléchargement app.masano.online à la place).
+  // installée, Android ouvre la fiche Google Play de Masano à la place).
   (function bandeauAppli() {
     const l = lienDuJeuRecu(ADRESSE_OUVERTURE);
     if (!l || !ANDROID || LANCE_ICONE || DANS_APPLI_NATIVE || ANCIENNE_PAGE) return;
@@ -8684,7 +8717,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     const q = new URLSearchParams();
     for (const k of ['jeu', 'code', 'bande', 'parrain']) if (l[k]) q.set(k, l[k]);
     const lien = 'intent://ouvrir?' + q + '#Intent;scheme=masano;package=com.masano.masano;S.browser_fallback_url='
-      + encodeURIComponent('https://app.masano.online/') + ';end';
+      + encodeURIComponent(LIEN_GOOGLE_PLAY) + ';end';
     const b = el('div', 'bandeau-appli');
     b.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 10px);z-index:9000;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:#10233a;border:1px solid #e2b04a;box-shadow:0 8px 24px rgba(0,0,0,.45);color:#eef2f7;font-size:14px';
     const a = el('a', null, 'Ouvrir dans l\'appli');
@@ -8823,7 +8856,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       await couperPush(); ecrirePushLocal({ coupe: true }); return false;
     });
     const prefsPush = e.prefs || {};
-    for (const [t, texte, aide] of [['invitation', 'Invitations', 'Un ami t\'invite à sa table'], ['ami', 'Demandes d\'ami', 'Reçues et acceptées'], ['match', 'Rappel du Match du jour', 'À 19 h, si tu ne l\'as pas joué'], ['annonce', 'Annonces de Masano', 'Tournois, nouveautés'], ['fleuve', 'Le Fleuve', 'Un ami t\'a dépassé (une fois par jour au plus)']].filter(([t]) => (t !== 'fleuve' || (configServeur && configServeur.fleuve && configServeur.fleuve !== 'ferme')) && (t !== 'match' || !fleuveLance()))) {
+    for (const [t, texte, aide] of [['invitation', 'Invitations', 'Un ami t\'invite à sa table'], ['ami', 'Demandes d\'ami', 'Reçues et acceptées'], ['match', 'Rappel du Match du jour', 'À 19 h, si tu ne l\'as pas joué'], ['annonce', 'Annonces de Masano', 'Nouveautés et événements'], ['fleuve', 'Le Fleuve', 'Un ami t\'a dépassé (une fois par jour au plus)']].filter(([t]) => (t !== 'fleuve' || (configServeur && configServeur.fleuve && configServeur.fleuve !== 'ferme')) && (t !== 'match' || !fleuveLance()))) {
       interrupteur(texte, aide, prefsPush[t] !== false, async (v) => { const r = await apiJoueur('/push/prefs', 'PATCH', { [t]: v }); etatPush = Object.assign(etatPush || {}, { prefs: r.prefs }); return r.prefs[t]; });
     }
   }

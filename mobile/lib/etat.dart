@@ -452,6 +452,7 @@ class App extends ChangeNotifier {
 
   // Tables à mise
   Map? get tablesMise => config?['tables'] is Map ? config!['tables'] as Map : null;
+  int get miseJoueursMin => ((config?['miseJoueursMin'] as num?) ?? 3).toInt();
   int seuilMise(String n) => (((tablesMise?[n] as num?) ?? 0) * ((config?['deblocage'] as num?) ?? 10)).toInt();
   String? get miseActive {
     final t = tablesMise, n = Stock.lire('kopo-mise');
@@ -605,7 +606,9 @@ class App extends ChangeNotifier {
     // Pendant une partie, personne ne voit ce compteur : pas d'appel au serveur ni d'écran reconstruit toutes les 8 s.
     if (ecran == 'partie' || ecran == 'connexion') return;
     try {
-      final j = await Api.appel('/en-ligne', sansJeton: true, delai: const Duration(seconds: 20));
+      // ?moi= : ce joueur regarde l'accueil, il compte « en ligne » (son id de compte, comme à table, pour ne compter qu'une fois).
+      final moi = compte?['id'] ?? idAccueil;
+      final j = await Api.appel('/en-ligne?moi=${Uri.encodeQueryComponent('$moi')}', sansJeton: true, delai: const Duration(seconds: 20));
       final n = (j['joueurs'] as num?)?.toInt() ?? 0;
       final salles = ((j['sallesOuvertes'] as List?) ?? []).map((e) => (e as Map).cast<String, dynamic>()).where((x) => tailles.contains(x['taille'])).toList();
       final change = n != joueursEnLigne || jsonEncode(salles) != jsonEncode(sallesOuvertes);
@@ -613,6 +616,15 @@ class App extends ChangeNotifier {
       sallesOuvertes = salles;
       if (change) maj(); // rien de neuf : on ne reconstruit pas l'écran
     } catch (_) {}
+  }
+  /// Id de cet appareil pour le compteur « en ligne », tant qu'il n'a pas de compte.
+  String get idAccueil {
+    final v = Stock.lire('kopo-id');
+    if (v is String && v.length >= 4) return v;
+    final r = math.Random.secure();
+    final id = List.generate(16, (_) => 'abcdefghijklmnopqrstuvwxyz0123456789'[r.nextInt(36)]).join();
+    Stock.ecrire('kopo-id', id);
+    return id;
   }
   int get nbEnLigne => math.max(1, joueursEnLigne);
   List<Map<String, dynamic>> ouvertes(int taille) => sallesOuvertes
