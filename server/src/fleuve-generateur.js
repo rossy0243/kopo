@@ -182,7 +182,11 @@ async function essaisEtoiles(etape, recette) {
 async function recalculerSeuils(etape, recette) {
   const r = recette || RECETTE_DEFAUT;
   const l = await essaisEtoiles({ ...etape, testeur: r.testeur }, r);
-  const n = seuilsDe(l, r), a = etape.seuils || {};
+  return seuilsSansMonter(seuilsDe(l, r), etape.seuils);
+}
+// Nouveaux seuils d'une étape déjà publiée : jamais plus hauts que les anciens (la 3e étoile reste au-dessus de la 2e).
+function seuilsSansMonter(n, avant) {
+  const a = avant || {};
   const deux = Math.min(n.deux, a.deux || Infinity), trois = Math.min(n.trois, a.trois || Infinity);
   return trois > deux || trois <= 1 ? { deux, trois } : { deux: Math.max(1, trois - 1), trois };
 }
@@ -326,4 +330,4 @@ function verifierRecette(v) {
   return out;
 }
 
-module.exports = { completerRecette, verifierRecette, FLEUVES, ETAPES_PAR_BIEF, ETAPES_PAR_VILLE, PIEGES, RECETTE_DEFAUT, TYPES, niveauDe, noteVisee, tauxVise, placerRobots, essai, essais, seuilsDe, essaisEtoiles, PLANCHER, recalculerSeuils, SEUILS_VERSION, candidat, calibrer, fabriquerEtape, reparerFinale, graineJouable, sallePour, DELAI, DELAI_PIEGE };
+module.exports = { completerRecette, verifierRecette, FLEUVES, ETAPES_PAR_BIEF, ETAPES_PAR_VILLE, PIEGES, RECETTE_DEFAUT, TYPES, niveauDe, noteVisee, tauxVise, placerRobots, essai, essais, seuilsDe, essaisEtoiles, PLANCHER, recalculerSeuils, seuilsSansMonter, SEUILS_VERSION, candidat, calibrer, fabriquerEtape, reparerFinale, graineJouable, sallePour, DELAI, DELAI_PIEGE };

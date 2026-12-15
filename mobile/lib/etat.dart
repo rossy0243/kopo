@@ -954,7 +954,7 @@ class App extends ChangeNotifier {
             if (d['fin'] == true) {
               // On laisse d'abord la jauge montrer la dernière étoile gagnée (ou l'objectif raté).
               _depart = true;
-              final attente = DateTime.now().difference(_effetQuand).inMilliseconds < 1500 ? 1700 : 0;
+              final attente = d['parti'] != true && DateTime.now().difference(_effetQuand).inMilliseconds < 1500 ? 1700 : 0;
               Timer(Duration(milliseconds: attente), () {
                 quitter();
                 Timer(const Duration(milliseconds: 250), () { if (d['erreur'] != null) { toast(d['erreur'].toString(), Niv.echec); } else { resultatFleuveUi?.call(d); } });
@@ -1013,6 +1013,20 @@ class App extends ChangeNotifier {
 
   void envoyer(Map<String, dynamic> msg) => _salle?.envoyer(msg['type'] as String, msg);
   void action(Map<String, dynamic> a) => envoyer({'type': 'action', 'action': a});
+
+  /// Quitter une étape du Fleuve : le serveur la clôt et renvoie l'écran de fin (étape abandonnée, pagaie perdue).
+  /// Sans réponse au bout de 3 secondes, on part quand même.
+  void abandonnerEtape() {
+    final s = _salle;
+    if (s == null) { quitter(); return; }
+    envoyer({'type': 'abandonner'});
+    Timer(const Duration(seconds: 3), () {
+      if (_salle != s || _depart) return;
+      quitter();
+      toast('Étape abandonnée : une pagaie perdue.', Niv.alerte);
+      Timer(const Duration(milliseconds: 800), () => majCartesCompetition());
+    });
+  }
 
   void quitter([bool versAccueil = true]) {
     arreterSuiteAuto();

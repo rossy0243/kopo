@@ -1032,7 +1032,8 @@ Future<void> resultatFleuve(Map r) async {
         ],
         const Ecart(12),
         if (suivante != null) ...[Btn.principal('Étape $suivante', large: true, onTap: () => ouvrirEtapeFleuve(cle, suivante)), const Ecart(8)],
-        if (reste > 0 && (!reussi || et < 3)) ...[
+        // Déjà 3 étoiles (d'un essai d'avant) : rien à gagner en rejouant.
+        if (reste > 0 && (!reussi || math.max(et, _n(r['etoilesAvant'])) < 3)) ...[
           reussi ? Btn("Rejouer pour plus d'étoiles", large: true, onTap: () => ouvrirEtapeFleuve(cle, _n(r['numero']))) : Btn.principal('Réessayer', large: true, onTap: () => ouvrirEtapeFleuve(cle, _n(r['numero']))),
           const Ecart(8),
         ],

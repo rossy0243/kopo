@@ -2666,6 +2666,9 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual((await api('/admin/api/fleuve/congo/biefs/1/publier', { methode: 'POST', jeton: adminJeton })).statut, 200);
     const m = await api('/admin/api/fleuve/congo/etapes/3/modifier', { methode: 'POST', jeton: adminJeton, corps: { d: 2 } });
     assert.deepStrictEqual([m.statut, m.json.d, m.json.publie], [200, 2, true]);
+    // Étape publiée : les nouveaux seuils ne montent jamais.
+    assert.ok(m.json.seuils.deux <= etapes[2].seuils.deux && m.json.seuils.trois <= etapes[2].seuils.trois, 'seuils jamais relevés');
+    assert.ok(m.json.seuils.deux >= 1 && m.json.seuils.trois >= m.json.seuils.deux, 'seuils dans l\'ordre');
     assert.ok((await api('/admin/api/journal', { jeton: adminJeton })).json.some((x) => x.action === 'fleuve:publier'));
   });
   await test('Fleuve : les seuils d\'étoiles d\'avant sont recalculés une fois, jamais relevés', async () => {
@@ -2803,6 +2806,18 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     await attendre(300);
     const apres = (await api('/api/fleuve', { jeton: gF.jeton })).json;
     assert.strictEqual(apres.pagaies.restantes, avant.pagaies.restantes - 1);
+    // « Quitter » annoncé : l'écran de fin (étape abandonnée, pagaie perdue) arrive avant de partir.
+    const s2 = await new Client(URL_.replace('http', 'ws')).create('fleuve', { jeton: gF.jeton, fleuve: 'congo', numero: n });
+    let fin2 = null;
+    s2.onMessage('vue', () => {}); s2.onMessage('erreur', () => {}); s2.onMessage('fleuve', (m) => { if (m.fin) fin2 = m; });
+    await attendre(150);
+    s2.send('abandonner', {});
+    for (let t = 0; t < 40 && !fin2; t++) await attendre(50);
+    assert.ok(fin2, 'écran de fin reçu');
+    assert.deepStrictEqual([fin2.reussi, fin2.parti, fin2.etoiles, fin2.pagaies.restantes], [false, true, 0, avant.pagaies.restantes - 2]);
+    await s2.leave(true);
+    await attendre(200);
+    assert.strictEqual((await api('/api/fleuve', { jeton: gF.jeton })).json.pagaies.restantes, avant.pagaies.restantes - 2, 'une seule pagaie perdue en partant après');
     await srv.base.query('UPDATE fleuve_pagaies SET perdues = 5 WHERE compte_id = $1', [gF.compte.id]);
     await assert.rejects(new Client(URL_.replace('http', 'ws')).create('fleuve', { jeton: gF.jeton, fleuve: 'congo', numero: n }), /repose/);
     await srv.base.query('DELETE FROM fleuve_pagaies WHERE compte_id = $1', [gF.compte.id]);

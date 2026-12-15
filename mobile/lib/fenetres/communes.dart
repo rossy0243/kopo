@@ -1,5 +1,4 @@
 // Petits morceaux partagés par les fenêtres : confirmation, Google, partage, pièce, listes.
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -129,9 +128,8 @@ void demanderQuitter() {
   final v = app.vue;
   if (app.ecran == 'connexion') { app.quitter(); return; }
   demanderConfirmation(app.objectifFleuve != null ? "Quitter l'étape compte comme un échec : tu perds une pagaie." : v != null && v['etat'] == 'manche' ? 'Tu ne pourras pas revenir dans cette partie avec un autre code.' : 'Tu quittes la partie.', () {
-    final etape = app.objectifFleuve != null;
+    if (app.objectifFleuve != null) { app.abandonnerEtape(); return; } // l'écran de fin arrive du serveur
     app.quitter();
-    if (etape) { app.toast('Étape abandonnée : une pagaie perdue.', Niv.alerte); Timer(const Duration(milliseconds: 800), () => app.majCartesCompetition()); }
   });
 }
 
