@@ -110,7 +110,7 @@ Widget _zoneStickers(VoidCallback rafraichir) {
         }),
     ]),
     const Ecart(6),
-    Muet(actif ? 'Les stickers grisés arrivent bientôt en boutique.' : 'Les stickers animés arrivent bientôt.', taille: 12, align: TextAlign.center),
+    Muet(!actif ? 'Les stickers animés arrivent bientôt.' : app.stickers?['vente'] == true ? "Les stickers grisés s'achètent avec tes pièces dans la boutique." : 'Les stickers grisés arrivent bientôt en boutique.', taille: 12, align: TextAlign.center),
   ]);
 }
 

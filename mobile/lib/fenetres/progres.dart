@@ -512,7 +512,6 @@ void _acheterStickers(Map s, int solde, {String? sticker, String? pack, required
           }),
           const Ecart(8),
         ],
-        if (!Api.sansAchats) ...[const Muet('Paiement en francs congolais (mobile money) : bientôt.', taille: 12), const Ecart(8)],
         Btn('Retour', large: true, onTap: ouvrirBoutique),
       ])), 'boutique');
 }
