@@ -99,12 +99,21 @@ async function demarrer({ port = Number(process.env.PORT || 2567), env = process
   });
   // version = commit déployé (Render le donne dans RENDER_GIT_COMMIT) : pour vérifier qu'une mise à jour est en ligne.
   app.get('/sante', (req, res) => res.json({ ok: true, salles: salles.size, version: (env.RENDER_GIT_COMMIT || '').slice(0, 7) || null }));
+  const vusAccueil = new Map(), VU_ACCUEIL_MS = 20000, VUS_ACCUEIL_MAX = 20000; // id -> dernière lecture du compteur
   // API des joueurs : /api (site) et /api/v1 (applis mobiles, version figée de l'API). Les deux servent les mêmes routes.
   const routes = routesJoueurs({ base, auth, comptes, reglages, ligue, social, parcours, parrainage, matchJour, bande, fleuve, push, stickers, bouquets, abonnement, paiements, legal, env });
 
-  // Compteur en ligne et salles ouvertes (lu par l'accueil).
+  // Compteur en ligne et salles ouvertes (lu par l'accueil toutes les 8 s).
+  // En ligne = les joueurs assis à une table (quelle qu'elle soit) + ceux qui regardent l'accueil (ils passent ici
+  // avec ?moi=<leur id> au moins toutes les 20 s). Un même joueur ne compte qu'une fois.
   routes.get('/en-ligne', async (req, res) => {
-    let joueurs = 0; for (const s of salles) joueurs += s.clientsParId.size;
+    const maintenant = Date.now();
+    const moi = typeof req.query.moi === 'string' && /^[\w-]{4,64}$/.test(req.query.moi) ? req.query.moi : null;
+    if (moi && (vusAccueil.has(moi) || vusAccueil.size < VUS_ACCUEIL_MAX)) vusAccueil.set(moi, maintenant);
+    const presents = new Set();
+    for (const [id, t] of vusAccueil) { if (maintenant - t > VU_ACCUEIL_MS) vusAccueil.delete(id); else presents.add(id); }
+    for (const s of salles) for (const id of s.clientsParId.keys()) presents.add(id);
+    const joueurs = presents.size;
     const ouvertes = [...(await matchMaker.query({ name: 'kopo' })), ...(await matchMaker.query({ name: 'kopo-mise' })), ...(await matchMaker.query({ name: 'inter8' })), ...(await matchMaker.query({ name: 'inter8-mise' }))].filter((r) => r.metadata && r.metadata.publique && r.metadata.etat === 'salon' && !r.locked);
     res.json({ joueurs, sallesOuvertes: ouvertes.map((r) => ({ jeu: r.metadata.jeu || 'kopo', id: r.roomId, code: r.metadata.code, taille: r.metadata.taille, joueurs: r.clients, classee: !!r.metadata.classee, mise: r.metadata.mise ? r.metadata.mise.niveau : null })) });
   });

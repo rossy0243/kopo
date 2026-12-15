@@ -8368,7 +8368,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = 'ca5388e1ae4d'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = '4eb036f13fb9'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -8619,6 +8619,7 @@ svg .vb { transform-box: view-box; }
   // Tables à mise (serveur) : Gratuit, Bronze, Argent, Or, Diamant. Un niveau s'ouvre avec 10 fois la mise.
   const NIVEAUX_MISE = [['bronze', 'Bronze'], ['argent', 'Argent'], ['or', 'Or'], ['diamant', 'Diamant']];
   function tablesMise() { return MODE_SERVEUR && configServeur && configServeur.tables ? configServeur.tables : null; }
+  const miseJoueursMin = () => (configServeur && configServeur.miseJoueursMin) || 3;
   const seuilMise = (n) => (tablesMise()[n] || 0) * ((configServeur && configServeur.deblocage) || 10);
   // Le niveau choisi (retenu sur le téléphone), ou null pour une table gratuite. Un niveau devenu trop cher repasse en gratuit.
   function miseActive() {
@@ -8642,10 +8643,10 @@ svg .vb { transform-box: view-box; }
     box.replaceChildren(bouton(null, 'Gratuit', 'sans mise', true),
       ...NIVEAUX_MISE.filter(([n]) => t[n] > 0).map(([n, nom]) => bouton(n, nom, formatPieces(t[n]), soldeAffiche() >= seuilMise(n))));
     const pot = (configServeur && configServeur.pot) || {};
-    if (active) aide.textContent = `Mise de ${formatPieces(t[active])} pièces par partie. Le pot va au 1er (${pot.vainqueur} %), au 2e (${pot.deuxieme} %) et au 3e (${pot.troisieme} %). Quitter en cours, c'est perdre sa mise.`;
+    if (active) aide.textContent = `Mise de ${formatPieces(t[active])} pièces par partie. Le pot va au 1er (${pot.vainqueur} %), au 2e (${pot.deuxieme} %) et au 3e (${pot.troisieme} %). Quitter en cours, c'est perdre sa mise. Salles de ${miseJoueursMin()} joueurs et plus.`;
     else {
       const prochain = NIVEAUX_MISE.find(([n]) => t[n] > 0 && soldeAffiche() < seuilMise(n));
-      aide.textContent = 'Partie gratuite : tu gagnes des pièces à chaque manche.' + (prochain ? ` Table ${prochain[1]} dès ${formatPieces(seuilMise(prochain[0]))} pièces.` : '');
+      aide.textContent = 'Partie gratuite : tu gagnes des pièces à chaque manche, sauf si des robots complètent la table.' + (prochain ? ` Table ${prochain[1]} dès ${formatPieces(seuilMise(prochain[0]))} pièces.` : '');
     }
   }
   function dessinerSalles() {
@@ -8663,7 +8664,9 @@ svg .vb { transform-box: view-box; }
     const grande = jeuChoisi() === 'inter8' ? SI.MAX : 9;
     $('sallesVedette').replaceChildren(bouton(5, 'principal', 'Table rapide', '5 joueurs · 5 min environ'), bouton(grande, null, 'Grande table', grande + ' joueurs · partie longue'));
     const box = $('choixSalles'); box.replaceChildren(); box.classList.add('petits');
-    for (const t of TAILLES) if (t !== 5 && t < grande) box.append(bouton(t));
+    // Table à mise : pas de salle de 2 (le gagnant ne ferait que récupérer sa mise).
+    const min = miseActive() ? miseJoueursMin() : 2;
+    for (const t of TAILLES) if (t !== 5 && t < grande && t >= min) box.append(bouton(t));
   }
 
   // Rejoint la salle publique la plus remplie de cette taille ; s'il n'y en a pas, en crée une.
@@ -8899,7 +8902,9 @@ svg .vb { transform-box: view-box; }
     // Pendant une partie, personne ne voit ce compteur : pas d'appel au serveur toutes les 8 s (comme l'appli).
     if (document.body.classList.contains('en-jeu')) return;
     try {
-      const j = await (await fetch(SERVEUR + '/api/en-ligne')).json();
+      // ?moi= : ce joueur regarde l'accueil, il compte « en ligne » (son id de compte, comme à table, pour ne compter qu'une fois).
+      const c = stock.lire('kopo-compte-serveur'), moi = (c && c.serveur === SERVEUR && c.compte && c.compte.id) || monId;
+      const j = await (await fetch(SERVEUR + '/api/en-ligne?moi=' + encodeURIComponent(moi))).json();
       lobbyServeur.joueurs = j.joueurs || 0;
       lobbyServeur.salles = (j.sallesOuvertes || []).filter((x) => TAILLES.includes(x.taille));
       lobbyServeur.lu = true;

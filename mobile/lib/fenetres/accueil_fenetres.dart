@@ -120,10 +120,10 @@ void ouvrirEnLigne() {
     String? aide;
     if (t != null) {
       if (active != null) {
-        aide = 'Mise de ${App.formatPieces(t[active] as num)} pièces par partie. Le pot va au 1er (${pot['vainqueur']} %), au 2e (${pot['deuxieme']} %) et au 3e (${pot['troisieme']} %). Quitter en cours, c\'est perdre sa mise.';
+        aide = 'Mise de ${App.formatPieces(t[active] as num)} pièces par partie. Le pot va au 1er (${pot['vainqueur']} %), au 2e (${pot['deuxieme']} %) et au 3e (${pot['troisieme']} %). Quitter en cours, c\'est perdre sa mise. Salles de ${app.miseJoueursMin} joueurs et plus.';
       } else {
         final prochain = App.niveauxMise.where((x) => ((t[x.$1] as num?) ?? 0) > 0 && app.solde < app.seuilMise(x.$1)).firstOrNull;
-        aide = 'Partie gratuite : tu gagnes des pièces à chaque manche.${prochain != null ? ' Table ${prochain.$2} dès ${App.formatPieces(app.seuilMise(prochain.$1))} pièces.' : ''}';
+        aide = 'Partie gratuite : tu gagnes des pièces à chaque manche, sauf si des robots complètent la table.${prochain != null ? ' Table ${prochain.$2} dès ${App.formatPieces(app.seuilMise(prochain.$1))} pièces.' : ''}';
       }
     }
     Widget mise(String? v, String titre, String sous, bool ouvert) => Opacity(
@@ -159,7 +159,8 @@ void ouvrirEnLigne() {
       const Ecart(10),
       const Muet('Autres tailles', taille: 12),
       const SizedBox(height: 4),
-      Wrap(spacing: 6, runSpacing: 6, children: [for (final x in App.tailles) if (x != 5 && x < grande) salle(x)]),
+      // Table à mise : pas de salle de 2 (le gagnant ne ferait que récupérer sa mise).
+      Wrap(spacing: 6, runSpacing: 6, children: [for (final x in App.tailles) if (x != 5 && x < grande && x >= (active != null ? app.miseJoueursMin : 2)) salle(x)]),
       const Ecart(12),
       Btn('Annuler', large: true, onTap: app.fermerFenetre),
     ]);
