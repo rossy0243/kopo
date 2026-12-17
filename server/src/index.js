@@ -26,6 +26,7 @@ const { creerAbonnement } = require('./abonnement');
 const { creerPaiements } = require('./paiements');
 const { permis } = require('./limites');
 const { creerLegal } = require('./legal');
+const { routesLien } = require('./transport-http');
 
 async function demarrer({ port = Number(process.env.PORT || 2567), env = process.env } = {}) {
   const base = await ouvrirBase(env.DATABASE_URL);
@@ -152,6 +153,8 @@ async function demarrer({ port = Number(process.env.PORT || 2567), env = process
   app.get('/vendor/livekit-client.js', (req, res) => { res.set('Cache-Control', 'public, max-age=604800'); res.type('application/javascript'); res.sendFile(path.join(__dirname, '..', '..', 'vendor', 'livekit-client.umd.js')); });
   // Relais MQTT (MIT) : n'est plus dans la page du site, chargé seulement en mode de secours sans serveur de jeu.
   app.get('/vendor/mqtt.js', (req, res) => { res.set('Cache-Control', 'public, max-age=604800'); res.type('application/javascript'); res.sendFile(path.join(__dirname, '..', '..', 'vendor', 'mqtt.min.js')); });
+  // Parties en ligne sans WebSocket (réseaux mobiles qui la coupent, Airtel RDC) : voir transport-http.js.
+  app.use('/lien', routesLien());
   app.use('/api/v1', routes);
   app.use('/api', routes);
   app.use('/admin/api', routesAdmin({ base, auth, comptes, reglages, ligue, parcours, parrainage, bande, fleuve, push, stickers, bouquets, abonnement, paiements, legal, salles, demarrage: Date.now() }));
