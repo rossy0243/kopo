@@ -1,7 +1,7 @@
 name: masano
 description: "Masano : Kopo et Inter (8), entre amis, en ligne ou contre les robots."
 publish_to: 'none'
-version: 1.0.1+1
+version: 1.0.2+2
 
 environment:
   sdk: ^3.13.7
