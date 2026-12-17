@@ -11,6 +11,9 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Bord à bord dès la première image, aussi avant Android 15 (équivalent de enableEdgeToEdge(),
+        // que FlutterActivity n'offre pas) : les encarts sont gérés côté Flutter par SafeArea.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) window.setDecorFitsSystemWindows(false)
         super.onCreate(savedInstanceState)
         creerCanaux()
     }

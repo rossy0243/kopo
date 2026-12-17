@@ -24,7 +24,18 @@ Future<void> main() async {
     if (p.version.isNotEmpty) Api.version = p.version;
     Api.build = p.buildNumber;
   } catch (_) {}
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: K.table));
+  // Bord à bord sur toutes les versions d'Android (imposé à partir d'Android 15) : le fond de la table passe sous les
+  // barres système, et chaque écran garde son contenu hors des barres avec SafeArea / MediaQuery.padding.
+  // Barres transparentes : Android 15 ignore de toute façon leur couleur (setStatusBarColor est déprécié).
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: Brightness.light,
+    systemNavigationBarContrastEnforced: false,
+  ));
   brancherFenetres();
   runApp(const Masano());
   Google.brancher();
