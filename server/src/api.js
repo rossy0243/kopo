@@ -299,7 +299,7 @@ function routesJoueurs({ base, auth, comptes, reglages, ligue, social, parcours,
     const c = clientMobile(req);
     const details = {
       etape: texte(b.etape, 20), code: b.code == null ? null : texte(b.code, 12), message: texte(b.message, 120),
-      sonde: texte(b.sonde, 20), essais: Number(b.essais) || null, duree: Number(b.duree) || null, salle: texte(b.salle, 20),
+      sonde: texte(b.sonde, 20), lien: texte(b.lien, 8), essais: Number(b.essais) || null, duree: Number(b.duree) || null, salle: texte(b.salle, 20),
       client: c ? `${c.plateforme}/${c.version}` : 'site', appareil: texte(req.get('user-agent'), 160), pays: paysReseau(req),
     };
     console.log('Connexion ratée :', req.compte.pseudo, JSON.stringify(details));

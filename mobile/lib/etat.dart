@@ -17,6 +17,7 @@ import 'commun/stickers.dart';
 import 'commun/stock.dart';
 import 'commun/vocal.dart';
 import 'reseau/api.dart';
+import 'reseau/canal.dart';
 import 'reseau/salle.dart';
 
 typedef Vue = Map<String, dynamic>;
@@ -891,7 +892,7 @@ class App extends ChangeNotifier {
     final etape = e.etape ?? 'websocket';
     final sonde = etape == 'http' ? null : await _serveur.sondeWebSocket();
     final ref = etape == 'http' ? 'H' : etape == 'refus' ? 'R' : sonde == 'ok' ? 'W1' : 'W0';
-    Api.post('/connexion-ratee', {'etape': etape, 'sonde': sonde, 'code': e.code, 'essais': essais, 'duree': duree, 'salle': salle}).catchError((_) => null);
+    Api.post('/connexion-ratee', {'etape': etape, 'sonde': sonde, 'lien': Canal.dernierParHttp ? 'http' : 'ws', 'code': e.code, 'essais': essais, 'duree': duree, 'salle': salle}).catchError((_) => null);
     if (etape == 'http') return 'Connexion au serveur interrompue. Vérifie ton réseau et réessaie. (réf. $ref)';
     if (sonde == 'bloquee') return 'Ton réseau ou ton téléphone bloque les parties en direct. Essaie en Wi-Fi ou coupe le VPN, puis réessaie. (réf. $ref)';
     return "La table n'a pas répondu à temps (réseau lent). Réessaie dans un instant. (réf. $ref)";

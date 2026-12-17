@@ -52,6 +52,17 @@ wss://kopo-serveur.onrender.com/<processId>/<roomId>?sessionId=<sessionId>
 
 (si `publicAddress` est donné, il remplace l'hôte). La place réservée expire après quelques secondes : se connecter tout de suite.
 
+**Réseau qui coupe les WebSockets** (Airtel RDC, certains proxys) : la même conversation passe par le **lien HTTP** du serveur, avec les mêmes octets en base64. Le site (`src/lien-http.js`) et l'appli (`mobile/lib/reseau/canal.dart`) y basculent seuls quand la WebSocket ne s'ouvre pas en 8 s, et retiennent ce choix 24 h.
+
+```
+POST /lien/ouvrir    { "url": "/<processId>/<roomId>?sessionId=…[&reconnectionToken=…]" }  -> { "id" }
+POST /lien/recevoir  { "id", "apres": <dernier n° lu> }  -> { "messages": [[n, base64]…], "ferme": code|null }   (attend jusqu'à 20 s)
+POST /lien/envoyer   { "id", "depuis": <n° du premier message>, "messages": [base64…] }  -> { "ok" }
+POST /lien/fermer    { "id", "code" }
+```
+
+Un message n'est effacé du serveur qu'une fois confirmé par `apres` (une réponse perdue est relue) ; `depuis` permet au serveur d'ignorer un envoi refait. Sans requête du joueur pendant 30 s, le lien se ferme (code 1006). `text/plain` est accepté comme `application/json`.
+
 ### 2.3 Entrer dans la salle
 
 Le serveur envoie d'abord **JOIN_ROOM** :

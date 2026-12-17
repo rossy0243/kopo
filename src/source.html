@@ -2059,6 +2059,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
 <div id="filChat" role="log" aria-live="polite" aria-label="Chat de la partie"></div>
 
 <script>kopoChargement(5, 0, 44)</script>
+<script>/*LIEN_HTTP*/</script>
 <script>/*COLYSEUS*/</script>
 <script>kopoChargement(44, 0, 57)</script>
 <script>/*QRCODE*/</script>
@@ -2609,7 +2610,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     const sonde = etape === 'http' ? null : await sondeWebSocket();
     const ref = etape === 'http' ? 'H' : etape === 'refus' ? 'R' : sonde === 'ok' ? 'W1' : 'W0';
     const c = compteLocal();
-    if (c) fetch(c.serveur + '/api/connexion-ratee', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.jeton }, body: JSON.stringify(Object.assign({ etape, sonde, code: e && e.code != null ? e.code : null, message: e && e.message }, infos)) }).catch(() => {});
+    if (c) fetch(c.serveur + '/api/connexion-ratee', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.jeton }, body: JSON.stringify(Object.assign({ etape, sonde, lien: window.KopoSocket && KopoSocket.dernierParHttp ? 'http' : 'ws', code: e && e.code != null ? e.code : null, message: e && e.message }, infos)) }).catch(() => {});
     if (etape === 'http') return `Connexion au serveur interrompue. Vérifie ton réseau et réessaie. (réf. ${ref})`;
     if (sonde === 'bloquee') return `Ton réseau ou ton téléphone bloque les parties en direct. Essaie en Wi-Fi, coupe le VPN ou le bloqueur de pubs, ou joue dans l'appli Masano. (réf. ${ref})`;
     return `La table n'a pas répondu à temps (réseau lent). Réessaie dans un instant. (réf. ${ref})`;

@@ -1992,6 +1992,65 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
       assert.strictEqual((await api('/api/v1/salles/' + fin.code)).statut, 404, 'une salle d\'entraînement ne se rejoint pas par son code');
     } finally { SalleKopo.services.googleObligatoire = false; if (salle) await salle.leave().catch(() => {}); }
   });
+  await test('lien HTTP (réseau qui coupe les WebSockets) : partie jouée jusqu\'au bout, bascule seule', async () => {
+    // Colyseus du site : la « WebSocket » est KopoSocket (src/lien-http.js), comme dans la page.
+    const { KopoSocket } = require('../../src/lien-http.js');
+    const vraie = globalThis.WebSocket;
+    for (const k of Object.keys(require.cache)) if (k.includes(`${require('path').sep}colyseus.js${require('path').sep}`)) delete require.cache[k];
+    KopoSocket.Natif = vraie;
+    globalThis.WebSocket = KopoSocket;
+    const { Client: ClientSite } = require('colyseus.js');
+    globalThis.WebSocket = vraie;
+    for (const k of Object.keys(require.cache)) if (k.includes(`${require('path').sep}colyseus.js${require('path').sep}`)) delete require.cache[k];
+    const { liens } = require('../src/transport-http');
+    const x = await invite('Airtel' + Date.now() % 1000);
+    let salle;
+    try {
+      // 1. Réseau qui coupe la WebSocket : elle se ferme avant de s'ouvrir, KopoSocket passe par HTTP sans erreur.
+      KopoSocket.Natif = class { constructor() { setTimeout(() => this.onclose && this.onclose({ code: 1006 }), 20); } close() {} };
+      const client = new ClientSite(URL_.replace('http', 'ws'));
+      salle = await client.create('entrainement', { jeton: x.jeton, robots: 1, rapide: true });
+      assert.strictEqual(KopoSocket.dernierParHttp, true, 'bascule sur le lien HTTP');
+      assert.ok(liens.size >= 1);
+      let premiere = null, fin = null;
+      salle.onMessage('erreur', () => {}); salle.onMessage('solde', () => {}); salle.onMessage('adversaires', () => {});
+      salle.onMessage('vue', (v) => {
+        premiere = premiere || v;
+        if (v.etat === 'finPartie') fin = fin || v;
+        const a = v.manche && v.manche.actions[0];
+        if (v.etat === 'manche' && a) setTimeout(() => salle.send('action', { action: a }), 5);
+      });
+      for (let t = 0; t < 80 && !premiere; t++) await attendre(25);
+      assert.ok(premiere, 'la vue arrive par le lien HTTP');
+      salle.send('lancer');
+      for (let t = 0; t < 600 && !fin; t++) await attendre(50);
+      assert.ok(fin, 'la partie se termine (messages dans les deux sens)');
+      const code = await salle.leave();
+      salle = null;
+      assert.ok(code >= 1000, 'départ propre');
+      await attendre(100);
+      assert.strictEqual([...liens.values()].filter((l) => l.readyState === 1).length, 0, 'lien fermé au départ');
+      // 2. Le choix est gardé : la suivante part tout de suite par HTTP (sans attendre la WebSocket).
+      KopoSocket.Natif = class { constructor() { throw new Error('ne doit pas être appelée'); } };
+      KopoSocket.forcerHttp = true;
+      salle = await client.create('entrainement', { jeton: x.jeton, robots: 1 });
+      let vue = null; salle.onMessage('vue', (v) => { vue = v; }); salle.onMessage('solde', () => {});
+      for (let t = 0; t < 80 && !vue; t++) await attendre(25);
+      assert.ok(vue);
+      await salle.leave(); salle = null;
+    } finally { KopoSocket.forcerHttp = false; KopoSocket.Natif = null; if (salle) await salle.leave().catch(() => {}); }
+    // 3. Place inconnue : le lien rend l'erreur de Colyseus puis se ferme (comme une WebSocket refusée).
+    const o = (await api('/lien/ouvrir', { methode: 'POST', corps: { url: '/abc/inconnue?sessionId=xyz' } })).json;
+    await attendre(50);
+    const r = (await api('/lien/recevoir', { methode: 'POST', corps: { id: o.id, apres: 0 } })).json;
+    assert.strictEqual(r.messages.length, 1);
+    assert.strictEqual(Buffer.from(r.messages[0][1], 'base64')[0], 11, 'message ERROR de Colyseus');
+    assert.strictEqual(r.messages.length && r.ferme, null, 'fermeture lue après confirmation du message');
+    const r2 = (await api('/lien/recevoir', { methode: 'POST', corps: { id: o.id, apres: r.messages[0][0] } })).json;
+    assert.deepStrictEqual(r2, { messages: [], ferme: 4002 });
+    assert.strictEqual((await api('/lien/recevoir', { methode: 'POST', corps: { id: 'inconnu', apres: 0 } })).json.ferme, 1006);
+    assert.strictEqual((await api('/lien/ouvrir', { methode: 'POST', corps: { url: 'http://pirate/x' } })).statut, 400);
+  });
   await test('entraînement : pause et reprise (robots et chrono arrêtés)', async () => {
     const x = await invite('PauseSolo');
     const client = new Client(URL_.replace('http', 'ws'));
