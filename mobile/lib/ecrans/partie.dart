@@ -14,6 +14,7 @@ import '../commun/stickers.dart';
 import '../etat.dart';
 import '../fenetres/cahier.dart';
 import '../fenetres/communes.dart';
+import '../fenetres/conseils.dart';
 import '../fenetres/fleuve.dart' show JaugeFleuve, EffetsJaugeFleuve, lienJaugeFleuve;
 import '../fenetres/parametres.dart';
 import '../fenetres/partie_fenetres.dart';
@@ -42,7 +43,7 @@ class Partie extends StatelessWidget {
       link: lienJaugeFleuve, showWhenUnlinked: false, targetAnchor: Alignment.bottomCenter, followerAnchor: Alignment.topCenter, offset: const Offset(0, 6),
       child: IgnorePointer(child: EffetsJaugeFleuve(app.effetFleuve)),
     ));
-    if (v['enPause'] != true) return Stack(children: [Positioned.fill(child: contenu), parleurs, ?effets]);
+    if (v['enPause'] != true) return Stack(children: [Positioned.fill(child: contenu), parleurs, ?effets, const CalqueConseil()]);
     // Partie en pause : la table est voilée jusqu'à « Reprendre ».
     return Stack(children: [
       Positioned.fill(child: contenu),
@@ -358,12 +359,12 @@ class _PortraitState extends State<_Portrait> {
             // Filet de sécurité sur un tout petit écran : elle défile à son tour, KATAPSS restant en haut.
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: mq.size.height * .8),
-              child: Container(
+              child: CompositedTransformTarget(link: lienMainConseil, child: Container(
                 key: app.cleStMain,
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
                 decoration: BoxDecoration(color: const Color(0x0FE2B04A), borderRadius: BorderRadius.circular(14), border: Border.all(color: K.line)),
                 child: SingleChildScrollView(child: bas.zonePortrait(context, hMax: math.max(96 + 60.0, mq.size.height * .36))),
-              ),
+              )),
             ),
           ],
         ]),

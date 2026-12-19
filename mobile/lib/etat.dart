@@ -16,6 +16,7 @@ import 'commun/sons.dart';
 import 'commun/stickers.dart';
 import 'commun/stock.dart';
 import 'commun/vocal.dart';
+import 'fenetres/conseils.dart';
 import 'reseau/api.dart';
 import 'reseau/canal.dart';
 import 'reseau/salle.dart';
@@ -54,7 +55,7 @@ class App extends ChangeNotifier {
 
   static const lettresCode = 'ABCDEFGHJKMNPQRSTUVWXYZ';
   static const reactions = ['👏', '😂', '😮', '🔥', '😡', '👍', '😭', '🙏', 'Bien joué !', 'Bravo !', 'Joli coup !', 'Belle carte !', 'Bien vu !', 'Trop fort !', 'Merci !', 'Désolé !', 'Oups !', 'Aïe !', 'Pas de chance !', 'Je ramasse…', 'Je t’ai eu !', 'Katapss !', 'Vite !', 'Prends ton temps', 'À toi !', 'Encore une !', 'Bonne chance !', 'Bonne partie !', 'GG !', 'Revanche ?', 'On en refait une ?', 'Je reviens', 'Salut tout le monde !', 'À la prochaine !'];
-  static const prefsDefaut = {'vibrations': true, 'animations': 'normales', 'tri': 'couleur', 'confirmerToutPoser': false, 'quatreCouleurs': false, 'sonAutresCoupe': false, 'effetsSonores': true, 'musique': true};
+  static const prefsDefaut = {'vibrations': true, 'animations': 'normales', 'tri': 'couleur', 'confirmerToutPoser': false, 'quatreCouleurs': false, 'sonAutresCoupe': false, 'effetsSonores': true, 'musique': true, 'conseils': true};
   static const niveauxRobots = ['faciles', 'normaux', 'forts'];
   static const nomsNiveauxRobots = {'faciles': 'Facile', 'normaux': 'Normal', 'forts': 'Fort'};
   static const delaisKopo = [0, 3, 5, 10, 15], delaisInter = [0, 5, 10, 15, 20];
@@ -185,6 +186,10 @@ class App extends ChangeNotifier {
   /// Tests et captures d'écran : le micro s'affiche sans salle sur le serveur.
   bool microEssai = false;
   /// Le micro a un sens à cette table : partie sur le serveur, avec au moins un autre humain.
+  /// Partie en ligne (salle du serveur), pas contre les robots sur le téléphone.
+  bool get enSalle => _salle != null;
+  /// Conseils en partie : stickers et micro proposés après un moment fort (fenetres/conseils.dart).
+  late final conseils = Conseils();
   bool get microDispo => (_salle != null || microEssai) && vue != null && (vue!['joueurs'] as List).cast<Map>().any((j) => j['id'] != vue!['moi'] && j['robot'] != true);
   /// Abonné Kopo+ (couronne dorée) : d'après la table si on y est, sinon d'après le compte.
   bool get kopoPlus => compte?['kopoPlus'] == true;
@@ -1051,6 +1056,7 @@ class App extends ChangeNotifier {
     _abonnements.clear();
     if (s != null) { s.quitter().catchError((_) => 1000); }
     vocal.arreter();
+    conseils.quitter();
     objectifFleuve = null;
     etapeFleuve = directFleuve = null;
     effetFleuve = null;
@@ -1079,6 +1085,7 @@ class App extends ChangeNotifier {
     if (v['etat'] != 'finPartie') { arreterSuiteAuto(); derniersAdversaires = null; } // nouvelle partie : la liste de la précédente ne vaut plus
     if (v['etat'] == 'salon') {
       if (robotsAComposer) { _composerRobots(v); }
+      try { conseils.apres(A, v); } catch (_) {}
       if (!chatOuvert && fenetreType != 'annonce-micro') fenetre = null; // l'annonce du micro reste quand un joueur arrive
       ecran = 'salon';
       if (amiAInviter != null) _inviterAmiAuSalon(v);
@@ -1090,6 +1097,7 @@ class App extends ChangeNotifier {
     ecran = 'partie';
     try { v['jeu'] == 'inter8' ? _animerInter(A, v) : _animer(A, v); } catch (_) {}
     try { v['jeu'] == 'inter8' ? _sonnerInter(A, v) : _sonner(A, v); } catch (_) {}
+    try { conseils.apres(A, v); } catch (_) {}
     final monTour = m != null && m['joueurCourant'] == v['moi'] && m['pause'] == null;
     if (monTour && !etaitMonTour) { vibrer(120); Sons.jouer('tour'); }
     etaitMonTour = monTour;
@@ -1295,6 +1303,7 @@ class App extends ChangeNotifier {
   void envoyerSticker(String id) => envoyer({'type': 'sticker', 'sticker': id});
   void _resteSticker(Map d) {
     final id = d['sticker']?.toString(), n = (d['restants'] as num?)?.toInt() ?? 0;
+    if (id != null) conseils.stickerEnvoye();
     if (id == null || stickers == null) return;
     final soldes = Map<String, dynamic>.from((stickers!['soldes'] as Map?) ?? const {});
     if (n > 0) { soldes[id] = n; } else { soldes.remove(id); toast('Plus d\'utilisations pour « ${nomSticker(id)} » : il se reverrouille.', Niv.alerte); }
