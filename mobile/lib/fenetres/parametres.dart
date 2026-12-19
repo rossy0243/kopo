@@ -123,6 +123,7 @@ class _ParametresState extends State<_Parametres> {
       const Titre3('Jeu'),
       choix('Ranger ma main', null, const [('couleur', 'Par couleur'), ('valeur', 'Par valeur')], pr['tri'] == 'valeur' ? 'valeur' : 'couleur', (v) { pr['tri'] = v; app.enregistrerPrefs(); setState(() {}); }),
       Bascule('Confirmer avant « Tout poser »', pr['confirmerToutPoser'] == true, (_) => _bascule('confirmerToutPoser'), aide: 'Évite de sortir par erreur'),
+      Bascule('Conseils en partie', pr['conseils'] != false, (_) => _bascule('conseils', () { if (app.prefs['conseils'] != true) app.conseils.fermer(); }), aide: "Propose un sticker après un beau coup, ou le micro quand d'autres y parlent"),
       const Titre3('Affichage'),
       choix('Animations', 'Réduites : plus rapide, moins de batterie', const [('normales', 'Normales'), ('reduites', 'Réduites')], pr['animations'] == 'reduites' ? 'reduites' : 'normales', (v) { pr['animations'] = v; app.enregistrerPrefs(); setState(() {}); }),
       Bascule('Cartes à 4 couleurs', pr['quatreCouleurs'] == true, (_) => _bascule('quatreCouleurs'), aide: 'Pique noir, cœur rouge, carreau bleu, trèfle vert'),

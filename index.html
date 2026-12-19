@@ -957,6 +957,41 @@ body.en-jeu #filChat { display: flex; }
 .st-bulle { position: fixed; z-index: 40; pointer-events: none; display: grid; justify-items: center; filter: drop-shadow(0 6px 12px rgba(0,0,0,.55)); transition: left .3s, top .3s, width .3s; }
 .st-bulle .anim-st { width: 100%; aspect-ratio: 1; }
 .st-bulle .qui { margin-top: -6px; background: #1D1606; color: var(--brass); font-size: 11px; font-weight: 600; line-height: 1.5; padding: 0 8px; border-radius: 99px; white-space: nowrap; }
+/* Conseils en partie (19/12, ergonomie/suggestions-stickers-micro) : bulle qui propose un sticker ou le micro. */
+.conseil { position: fixed; z-index: 9; background: linear-gradient(180deg, #1f2d44, #172235); border: 1.5px solid var(--brass); border-radius: 16px; padding: 10px 12px 12px; box-shadow: 0 10px 28px rgba(0,0,0,.55); color: var(--ink); animation: conseilEntre .35s ease-out; }
+.conseil.portrait { left: 16px; right: 16px; max-width: 420px; margin: 0 auto; }
+.conseil.paysage { right: max(12px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); width: 200px; }
+.conseil.paysage[data-micro] { width: 290px; }
+.conseil.part { opacity: 0; transform: translateY(10px); transition: opacity .25s, transform .25s; }
+.conseil .c-ferme { position: absolute; right: 8px; top: 8px; border: 0; background: rgba(255,255,255,.08); color: var(--muted); width: 26px; height: 26px; border-radius: 99px; font-size: 14px; line-height: 1; cursor: pointer; }
+.conseil .c-tete { font-weight: 700; font-size: 14px; margin: 3px 34px 8px 0; }
+.conseil .c-choix { display: flex; gap: 8px; }
+.c-st { flex: 1; position: relative; display: grid; justify-items: center; gap: 2px; padding: 6px 4px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.c-st.dispo { border-color: var(--brass); background: rgba(226,176,74,.12); }
+.c-st .img { width: 62px; height: 62px; }
+.c-st .img svg { width: 100%; height: 100%; }
+.c-st.verrou .img svg { filter: grayscale(1) brightness(.55); }
+.c-st .reste { position: absolute; right: 5px; top: 5px; display: flex; align-items: center; background: var(--brass); color: #1D1606; font-size: 10px; font-weight: 700; border-radius: 99px; padding: 0 6px; line-height: 16px; }
+.c-st.verrou .reste { background: #2b3850; color: var(--brass); border: 1px solid var(--brass); padding: 1px 4px; }
+.c-st .reste .ico { width: 11px; height: 11px; }
+.conseil.paysage .c-st .img { width: 46px; height: 46px; }
+.conseil .c-temps { height: 3px; border-radius: 9px; background: rgba(255,255,255,.08); margin-top: 10px; overflow: hidden; }
+.conseil .c-temps i { display: block; height: 100%; background: var(--brass); transform-origin: left; animation: conseilTemps linear forwards; }
+.conseil .c-micro { display: flex; gap: 12px; align-items: center; margin-right: 30px; }
+.conseil .c-rond { flex: none; width: 48px; height: 48px; border-radius: 99px; display: grid; place-items: center; background: rgba(63,191,127,.16); border: 2px solid var(--good); box-shadow: 0 0 0 6px rgba(63,191,127,.12); color: var(--good); }
+.conseil .c-rond.or { background: rgba(226,176,74,.14); border-color: var(--brass); box-shadow: 0 0 0 6px rgba(226,176,74,.12); color: var(--brass); }
+.conseil .c-rond .ico { width: 26px; height: 26px; }
+.conseil .c-txt { flex: 1; font-size: 13px; color: var(--muted); line-height: 1.35; }
+.conseil .c-txt b { display: block; color: var(--ink); font-size: 14px; margin-bottom: 2px; }
+.conseil .c-bouton { margin-top: 10px; width: 100%; border: 0; border-radius: 12px; padding: 10px; font: inherit; font-weight: 700; font-size: 14px; background: var(--brass); color: #1D1606; cursor: pointer; }
+.conseil .c-bouton.vert { background: var(--good); color: #06210f; }
+.c-bilan { display: flex; align-items: center; gap: 8px; margin: 10px 0; font-size: 13px; color: var(--muted); }
+.c-bilan > span { flex: 1; }
+.c-bilan .c-st { flex: 0 0 76px; }
+.c-bilan .c-st .img { width: 44px; height: 44px; }
+@keyframes conseilEntre { from { transform: translateY(12px); opacity: 0; } }
+@keyframes conseilTemps { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .conseil { animation: none; } }
 .siege.st-envoie, #listeJoueurs li.st-envoie { border-color: var(--brass); box-shadow: 0 0 0 2px var(--brass), 0 0 16px 2px rgba(226,176,74,.55) !important; transition: box-shadow .2s; }
 .boutique .st-offres { display: grid; gap: 6px; }
 .boutique .st-offre { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; }
@@ -8538,8 +8573,8 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = '4244cd5cfcfa'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
-  const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true };
+  const BUILD = '2ce9c3b7489b'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true, conseils: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
   if (!prefs.musiqueMenus) { prefs.musique = true; prefs.musiqueMenus = 1; try { stock.ecrire('kopo-prefs', prefs); } catch (e) {} }
@@ -9373,6 +9408,7 @@ svg .vb { transform-box: view-box; }
     if (!ancienne || ancienne.etat !== v.etat || ancienne.numeroManche !== v.numeroManche) { carteChoisie = null; choixInter = []; cartesRecues.clear(); }
     if (v.jeu !== 'inter8') suivrePartie(v); // Inter (8) : l'XP et les missions viendront à l'étape de la progression
     if (v.etat !== 'finPartie') { arreterSuiteAuto(); derniersAdversaires = null; } // nouvelle partie : la liste de la précédente ne vaut plus
+    if (v.etat === 'salon') conseilsApres(ancienne, v);
     if (v.etat === 'salon') { if (!chatOuvert() && !annonceMicroOuverte()) fermerFenetre(); return afficherSalon(v); } // le chat reste ouvert quand quelqu'un arrive ou se dit prêt
     if (v.etat === 'manche' && client && !v.joueurs.some((j) => j.id === v.moi)) { quitter(); toast('La revanche est partie sans toi.', 'alerte'); return; }
     if (v.jeu === 'inter8') {
@@ -9386,6 +9422,7 @@ svg .vb { transform-box: view-box; }
       try { animer(ancienne, v, avant, finAvant); } catch (e) { console.error(e); }
       try { sonner(ancienne, v); } catch (e) { console.error(e); }
     }
+    try { conseilsApres(ancienne, v); } catch (e) { console.error(e); }
     if (v.etat === 'finManche' || v.etat === 'finPartie') {
       // On laisse le temps de voir l'élimination avant d'ouvrir le bilan.
       const attente = retardFenetre - Date.now();
@@ -11004,6 +11041,8 @@ svg .vb { transform-box: view-box; }
     const li = el('li'); li.append(el('span', null, nom(v, m.elimine)), el('span', 'pastille ko', 'éliminé')); ul.append(li);
     const contenu = [el('h2', null, `Fin de la manche ${v.numeroManche}`), el('p', null, m.elimine === v.moi ? 'Tu es éliminé. Tu peux continuer à regarder la partie.' : `${nom(v, m.elimine)} est éliminé.`), ul];
     const suivants = v.restants.length;
+    const st = ligneStickersBilan(v, m.elimine === v.moi ? 'elimine' : suivants === 2 && v.restants.includes(v.moi) ? 'finale' : m.qualifies.some((q) => q.joueur === v.moi) ? 'qualifie' : null);
+    if (st) contenu.push(st);
     if (v.suite) {
       const p = el('p', 'suite-auto');
       p.append(suivants === 2 ? 'La finale démarre dans ' : 'La manche suivante démarre dans ', el('strong', 'decompte-suite', String(Math.ceil(v.suite.resteMs / 1000))), ' s.');
@@ -11127,6 +11166,8 @@ svg .vb { transform-box: view-box; }
     if (place) titre.append(el('small', null, `${place}${place === 1 ? 'er' : 'e'} sur ${classement.length}` + (e ? ` · ${e.manches} manche${e.manches > 1 ? 's' : ''} survécue${e.manches > 1 ? 's' : ''}` : '')));
     tete.append(titre);
     gauche.append(tete);
+    const st = place ? ligneStickersBilan(v, gagne ? 'gagne' : 'perdu') : null;
+    if (st) gauche.append(st);
     // Progression : XP, niveau, missions, face-à-face (animés)
     if (r) {
       const prog = el('div', 'recap-progres');
@@ -11486,6 +11527,7 @@ svg .vb { transform-box: view-box; }
     titre('Jeu');
     choix('tri', 'Ranger ma main', null, [['couleur', 'Par couleur'], ['valeur', 'Par valeur']]);
     bascule('confirmerToutPoser', 'Confirmer avant « Tout poser »', 'Évite de sortir par erreur', null);
+    bascule('conseils', 'Conseils en partie', 'Propose un sticker après un beau coup, ou le micro quand d\'autres y parlent', () => { if (!prefs.conseils) fermerConseil(false); });
     titre('Affichage');
     // Téléphone qui demande moins d'animations : « Normales » les remet quand même ('toujours').
     if (!animPossible) choix('animations', 'Animations', 'Ton navigateur est trop ancien pour les animations', [['reduites', 'Réduites']], () => 'reduites');
@@ -13654,6 +13696,212 @@ svg .vb { transform-box: view-box; }
     if (vueActuelle && d.joueur !== vueActuelle.moi) Sons.jouer('chat');
     jouerSticker(d.joueur, d.sticker);
   });
+  // ------------------------------------------------------------------ conseils en partie (19/12)
+  // Faire découvrir les stickers et le micro (ergonomie/suggestions-stickers-micro) : juste après un moment fort,
+  // une bulle propose 1 ou 2 stickers qui collent au moment (un toucher l'envoie), et le micro quand d'autres
+  // joueurs y parlent. Moments validés par le créateur le 19/12 (Kopo, Inter et les deux).
+  // Pour ne pas gêner : jamais pendant ton tour (la bulle attend qu'il finisse, puis se ferme quand il revient),
+  // jamais par-dessus une fenêtre, en portrait seulement si la main tient sur une ligne, 1 bulle par manche et
+  // 3 par partie, plus rien après 10 stickers envoyés ou 5 bulles ignorées d'affilée, et un interrupteur dans les Paramètres.
+  const CONSEILS = {
+    // Kopo
+    ramasse: ['Tu ramasses…', ['aie', 'snif']],
+    ramasse2: ['Encore toi qui ramasses…', ['encore', 'pitie']],
+    piege: [(n) => `${n} ramasse ta carte !`, ['rire', 'frime']],
+    relance: ['Toute la table a suivi, tu relances !', ['hmm', 'chut']],
+    katapss: ['Katapss !', ['katapss']],
+    katapssAutre: [(n) => `${n} fait Katapss !`, ['serieux', 'bravo']],
+    // Inter
+    penalite: [(n) => `${n} pioche à cause de toi !`, ['rire', 'frime']],
+    grossePioche: ['Grosse pioche pour toi…', ['quoi', 'pitie']],
+    saute: ['On te passe devant…', ['serieux', 'pfff']],
+    demande8: ['Tu changes la demande !', ['chut', 'hmm']],
+    annonce: ['Tu annonces !', ['louche', 'chut']],
+    annonceAutre: [(n) => `${n} annonce !`, ['hmm', 'louche']],
+    conteste: [(n) => `${n} prend l'amende !`, ['rire']],
+    amende: ['Tu prends l\'amende…', ['snif', 'encore']],
+    // Les deux jeux
+    dodo: [(n) => `${n} met du temps…`, ['dodo']],
+    qualifie: ['Qualifié !', ['ouf', 'byebye']],
+    elimine: ['Éliminé…', ['snif', 'pfff']],
+    finale: ['En finale !', ['danse', 'supporter']],
+    gagne: ['Tu as gagné !', ['frime', 'danse']],
+    perdu: ['Partie finie', ['bravo', 'revanche']],
+  };
+  const CONSEILS_MANCHE = 1, CONSEILS_PARTIE = 3, CONSEILS_ENVOYES = 10, CONSEILS_IGNORES = 5, CONSEIL_DUREE = 4500, CONSEIL_LENT = 12000;
+  const cs = { code: null, n: 0, manche: null, micro: false, attente: null, ouvert: null, minuteur: null, lent: null, ramasseur: null, bilan: null };
+  const compteur = (k) => Number(stock.lire(k)) || 0;
+  // Une partie en ligne avec au moins un autre humain : les stickers et le micro ne servent qu'à ça.
+  const conseilsPossibles = (v) => prefs.conseils !== false && !!v && (cs.forcer || (!!(client && client.serveur) && v.joueurs.some((j) => j.id !== v.moi && !j.robot))); // forcer : tests automatiques (parties contre les robots)
+  // Les stickers à proposer : d'abord ceux que le joueur a déjà ; ceux qu'il n'a pas seulement quand la vente est ouverte.
+  function stickersConseil(ids) {
+    const E = stickersEtat;
+    if (!E || !E.actif || compteur('kopo-conseils-envoyes') >= CONSEILS_ENVOYES) return null;
+    const a = ids.filter((id) => ((E.soldes || {})[id] || 0) > 0), b = ids.filter((id) => !a.includes(id));
+    const l = a.concat(E.vente ? b : []).slice(0, 2);
+    return l.length ? l : null;
+  }
+  const titreConseil = (cle, autre) => { const t = CONSEILS[cle][0]; return typeof t === 'function' ? t(autre || '?') : t; };
+  // Une case de sticker : un toucher l'envoie, ou ouvre la boutique s'il est verrouillé.
+  function caseConseil(id, apres) {
+    const E = stickersEtat, reste = ((E && E.soldes) || {})[id] || 0;
+    const b = el('button', 'c-st' + (reste ? ' dispo' : ' verrou')); // image fixe : pas d'animation en boucle pendant la partie
+    const img = el('div', 'img'); img.innerHTML = KopoStickers.svg(id, nomSticker(id));
+    b.append(img, el('span', 'nom', nomSticker(id)));
+    if (reste) b.append(el('span', 'reste', '×' + reste));
+    else { const r = el('span', 'reste'); r.append(ico('cadenas')); b.append(r); }
+    b.onclick = () => {
+      stock.ecrire('kopo-conseils-ignores', 0);
+      if (apres) apres();
+      if (!reste) return ouvrirBoutique();
+      if (!(client && client.serveur)) return toast('Les stickers s\'envoient pendant une partie en ligne.', 'alerte');
+      client.reseau.envoyer({ type: 'sticker', sticker: id });
+    };
+    return b;
+  }
+  function fermerConseil(ignore) {
+    clearTimeout(cs.minuteur);
+    const d = cs.ouvert; cs.ouvert = null;
+    if (!d) return;
+    if (ignore) stock.ecrire(d.dataset.micro ? 'kopo-conseils-micro-ignores' : 'kopo-conseils-ignores', compteur(d.dataset.micro ? 'kopo-conseils-micro-ignores' : 'kopo-conseils-ignores') + 1);
+    d.classList.add('part'); setTimeout(() => d.remove(), 250);
+  }
+  // Place de la bulle : en portrait juste au-dessus de la main, en paysage en bas à droite.
+  function placerConseil(d) {
+    if (innerHeight > innerWidth) {
+      const r = ($('zoneMain') || $('main')).getBoundingClientRect();
+      d.style.bottom = (r.height ? Math.max(8, innerHeight - r.top + 10) : 16) + 'px'; // spectateur : plus de main, la bulle descend en bas
+      d.classList.add('portrait');
+    } else d.classList.add('paysage');
+  }
+  function ouvrirConseil(contenu, micro) {
+    fermerConseil(false);
+    const d = el('div', 'conseil');
+    if (micro) d.dataset.micro = '1';
+    const x = el('button', 'c-ferme', '✕'); x.setAttribute('aria-label', 'Fermer'); x.onclick = () => fermerConseil(true);
+    d.append(x, ...contenu);
+    const t = el('div', 'c-temps'), i = el('i'); i.style.animationDuration = CONSEIL_DUREE + 'ms'; t.append(i); d.append(t);
+    document.body.append(d); placerConseil(d);
+    [80, 400].forEach((t) => setTimeout(() => cs.ouvert === d && placerConseil(d), t)); // la table finit parfois de se ranger juste après
+    cs.ouvert = d;
+    cs.minuteur = setTimeout(() => fermerConseil(true), CONSEIL_DUREE);
+  }
+  function bulleStickers(cle, autre) {
+    const ids = stickersConseil(CONSEILS[cle][1]);
+    if (!ids) return false;
+    const choix = el('div', 'c-choix');
+    ids.forEach((id) => choix.append(caseConseil(id, () => fermerConseil(false))));
+    ouvrirConseil([el('div', 'c-tete', titreConseil(cle, autre) + ' Envoie :'), choix]);
+    return true;
+  }
+  function bulleMicro(v, parleurs) {
+    const me = v.joueurs.find((j) => j.id === v.moi) || {};
+    const noms = parleurs.slice(0, 2).map((j) => j.nom);
+    const titre = noms.length > 1 ? `${noms[0]} et ${noms[1]} sont au micro` : `${noms[0]} parle au micro`;
+    const rond = el('div', 'c-rond' + (me.plus ? ' or' : '')); rond.append(ico('micro'));
+    const txt = el('div', 'c-txt'); txt.append(el('b', null, titre), me.plus ? (noms.length > 1 ? 'Allume le tien pour leur parler.' : 'Allume le tien pour lui parler.') : 'Avec Kopo+, tu l\'entends et tu lui réponds pendant la partie.');
+    const ligne = el('div', 'c-micro'); ligne.append(rond, txt);
+    const b = el('button', 'c-bouton' + (me.plus ? ' vert' : ''), me.plus ? 'Allumer mon micro' : 'Découvrir Kopo+');
+    b.onclick = () => {
+      stock.ecrire('kopo-conseils-micro-ignores', 0); fermerConseil(false);
+      if (!me.plus) return ouvrirAbonnement();
+      if (!vocal.actif) vocal.activer(); else if (vocal.muet) vocal.basculerMicro();
+    };
+    ouvrirConseil([ligne, b], true);
+  }
+  // Qu'est-ce qui vient de se passer pour moi ? [moment, pseudo de l'autre joueur] ou null.
+  function momentConseil(A, N) {
+    const m = N.manche, a = A && A.manche, moi = N.moi;
+    if (!m || !a || A.numeroManche !== N.numeroManche || !['manche', 'finManche'].includes(A.etat)) return null;
+    const nouveauxQ = m.qualifies.filter((q) => !a.qualifies.some((x) => x.joueur === q.joueur));
+    if (N.jeu !== 'inter8') {
+      const k = nouveauxQ.find((q) => q.raison === 'Katapss');
+      if (k) return k.joueur === moi ? ['katapss'] : ['katapssAutre', nom(N, k.joueur)];
+      const an = m.pause && m.pause.annonce;
+      if (!an || (a.pause && a.pause.annonce)) return null;
+      if (an.type === 'ramasse') {
+        const avant = cs.ramasseur; cs.ramasseur = an.joueur;
+        if (an.joueur === moi) return [avant === moi ? 'ramasse2' : 'ramasse'];
+        const p = m.table.find((x) => x.cartes.includes(an.carte)) || a.table.find((x) => x.cartes.includes(an.carte));
+        return p && p.joueur === moi ? ['piege', nom(N, an.joueur)] : null;
+      }
+      return an.type === 'suivi' && an.gagnant === moi ? ['relance'] : null;
+    }
+    // Inter : les annonces, puis les amendes, les pénalités, les tours sautés et la demande du 8.
+    const annonces = m.annonces.filter((id) => !a.annonces.includes(id));
+    if (annonces.includes(moi)) return ['annonce'];
+    const monNom = nom(N, moi), jA = a.journal || [], jN = m.journal || [];
+    const i = jN.lastIndexOf(jA[jA.length - 1]), fil = i >= 0 ? jN.slice(i + 1) : jN.slice(-2);
+    for (const t of fil) {
+      const c = /^(.+) conteste : (.+) n'avait pas annoncé/.exec(t);
+      if (c && c[1] === monNom) return ['conteste', c[2]];
+      if (c && c[2] === monNom) return ['amende'];
+    }
+    const plus = (id) => (m.nbCartes[id] || 0) - (a.nbCartes[id] || 0);
+    if (plus(moi) >= 4) return ['grossePioche'];
+    const puni = m.dernier === moi && m.sieges.find((id) => id !== moi && plus(id) >= 2);
+    if (puni) return ['penalite', nom(N, puni)];
+    if (fil.some((t) => /^Tours? sautés? : /.test(t) && t.split(' : ')[1].replace(/\.$/, '').split(', ').includes(monNom))) return ['saute'];
+    if (m.sens !== a.sens && m.dernier && m.dernier !== moi) {
+      const ordre = a.sieges.filter((id) => a.enJeu.includes(id)), n = ordre.length, k = ordre.indexOf(m.dernier);
+      if (k >= 0 && ordre[(k + (a.sens === -1 ? -1 : 1) + n) % n] === moi) return ['saute'];
+    }
+    if (m.dernier === moi && m.demande && (!a.demande || a.demande.valeur !== m.demande.valeur) && (m.nbPosees || 0) > (a.nbPosees || 0)) return ['demande8'];
+    if (annonces.length) return ['annonceAutre', nom(N, annonces[0])];
+    return null;
+  }
+  // Appelé à chaque nouvelle vue (après les animations).
+  function conseilsApres(A, N) {
+    if (!N || !N.manche || N.etat === 'salon') { fermerConseil(false); cs.attente = null; clearTimeout(cs.lent); return; }
+    if (cs.code !== N.code || (A && A.etat === 'finPartie' && N.etat !== 'finPartie')) {
+      Object.assign(cs, { code: N.code, n: 0, manche: null, micro: false, attente: null, ramasseur: null, bilan: null });
+      if (conseilsPossibles(N)) chargerStickers();
+    }
+    if (cs.manche !== N.numeroManche) { cs.manche = N.numeroManche; cs.parManche = 0; cs.ramasseur = null; }
+    const m = N.manche, monTour = m.joueurCourant === N.moi && !m.pause;
+    if (monTour && cs.ouvert) fermerConseil(false); // la bulle ne cache jamais les boutons de ton tour
+    else if (cs.ouvert) placerConseil(cs.ouvert);
+    if (!conseilsPossibles(N) || N.etat !== 'manche') return;
+    const vu = momentConseil(A, N);
+    if (vu) cs.attente = { vu, t: Date.now() };
+    // Joueur lent : le même joueur (pas moi) depuis 12 s.
+    if (!A || !A.manche || A.manche.joueurCourant !== m.joueurCourant) {
+      clearTimeout(cs.lent);
+      const id = m.joueurCourant;
+      if (id && id !== N.moi) cs.lent = setTimeout(() => { const w = vueActuelle; if (w && w.etat === 'manche' && w.manche.joueurCourant === id && !w.manche.pause) { cs.attente = { vu: ['dodo', nom(w, id)], t: Date.now() }; montrerConseil(w); } }, CONSEIL_LENT);
+    }
+    montrerConseil(N);
+  }
+  function montrerConseil(N) {
+    const m = N.manche;
+    if (!m || (m.joueurCourant === N.moi && !m.pause) || !$('voile').hidden || cs.ouvert) return;
+    if (innerHeight > innerWidth && (m.main || []).length > 5) return; // portrait : seulement quand la main tient sur une ligne
+    // Le micro : une fois par partie, quand un autre joueur y parle.
+    if (!cs.micro && MICRO_ACTIF && compteur('kopo-conseils-micro-ignores') < CONSEILS_IGNORES) {
+      const me = N.joueurs.find((j) => j.id === N.moi) || {};
+      const parleurs = N.joueurs.filter((j) => j.id !== N.moi && !j.robot && j.voix && !j.muet && !j.micCoupe);
+      if (parleurs.length && (!me.plus || !vocal.actif || vocal.muet)) { cs.micro = true; return bulleMicro(N, parleurs); }
+    }
+    const att = cs.attente;
+    if (!att) return;
+    cs.attente = null;
+    if (Date.now() - att.t > 8000 || cs.parManche >= CONSEILS_MANCHE || cs.n >= CONSEILS_PARTIE || compteur('kopo-conseils-ignores') >= CONSEILS_IGNORES) return;
+    if (bulleStickers(att.vu[0], att.vu[1])) { cs.n++; cs.parManche++; }
+  }
+  // Dans les bilans (fin de manche, fin de partie) : une ligne « Envoie : » avec les stickers du moment.
+  function ligneStickersBilan(v, cle) {
+    if (!cle || !conseilsPossibles(v) || cs.bilan === v.code + '|' + v.numeroManche + '|' + cle) return null;
+    const ids = stickersConseil(CONSEILS[cle][1]);
+    if (!ids) return null;
+    const l = el('div', 'c-bilan');
+    l.append(el('span', null, titreConseil(cle) + ' Envoie :'));
+    ids.forEach((id) => l.append(caseConseil(id, () => { cs.bilan = v.code + '|' + v.numeroManche + '|' + cle; l.remove(); })));
+    return l;
+  }
+  // Tous les stickers envoyés comptent (bulle ou chat) : après 10, le joueur les connaît, on ne propose plus.
+  window.addEventListener('kopo-stickers', (e) => { if (e.detail && e.detail.sticker) stock.ecrire('kopo-conseils-envoyes', compteur('kopo-conseils-envoyes') + 1); });
+  addEventListener('resize', () => { if (cs.ouvert) fermerConseil(false); });
+
   window.addEventListener('kopo-reaction', (e) => {
     const d = e.detail || {};
     if (!d.joueur || bloques.has(d.joueur)) return;
@@ -15706,7 +15954,7 @@ svg .vb { transform-box: view-box; }
   window.__kopo = { get vue() { return vueActuelle; }, monId, MODE_SERVEUR };
   window.kopoReaction = (emoji) => envoyer({ type: 'reaction', emoji }); // pour les émojis rapides (écoute : événement « kopo-reaction »)
   if (LOCAL) window.__kopo.afficher = afficher; // tests des animations
-  if (new URLSearchParams(location.search).has('test')) Object.assign(window.__kopo, { envoyer, imageVictoire, imageCahier, jaugeFleuve }); // tests automatiques
+  if (new URLSearchParams(location.search).has('test')) Object.assign(window.__kopo, { envoyer, imageVictoire, imageCahier, jaugeFleuve, conseils: { cs, momentConseil, bulleStickers, bulleMicro, ligneStickersBilan, stickers: (e) => (stickersEtat = e) } }); // tests automatiques
 })();
 </script>
 </body>
