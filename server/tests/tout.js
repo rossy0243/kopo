@@ -2050,6 +2050,31 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.deepStrictEqual(r2, { messages: [], ferme: 4002 });
     assert.strictEqual((await api('/lien/recevoir', { methode: 'POST', corps: { id: 'inconnu', apres: 0 } })).json.ferme, 1006);
     assert.strictEqual((await api('/lien/ouvrir', { methode: 'POST', corps: { url: 'http://pirate/x' } })).statut, 400);
+    // 4. WebSocket « fantôme » (Airtel, 22/12) : elle arrive au serveur et consomme la place, mais rien ne revient au
+    // téléphone. Le lien HTTP avec la même place reprend ce client au lieu d'être refusé (réf. R).
+    const y = await invite('Fantome' + Date.now() % 1000);
+    const resa = (await api('/matchmake/create/entrainement', { methode: 'POST', corps: { jeton: y.jeton, robots: 1 } })).json;
+    const chemin = `/${resa.room.processId}/${resa.room.roomId}?sessionId=${resa.sessionId}`;
+    const fantome = new WebSocket(URL_.replace(/^http/, 'ws') + chemin); // ne confirme jamais son entrée
+    await new Promise((ok) => { fantome.onmessage = ok; setTimeout(ok, 3000); });
+    const o2 = (await api('/lien/ouvrir', { methode: 'POST', corps: { url: chemin } })).json;
+    let r3 = (await api('/lien/recevoir', { methode: 'POST', corps: { id: o2.id, apres: 0 } })).json;
+    assert.strictEqual(Buffer.from(r3.messages[0][1], 'base64')[0], 10, 'JOIN_ROOM renvoyé par le lien (place reprise)');
+    await api('/lien/envoyer', { methode: 'POST', corps: { id: o2.id, depuis: 1, messages: [Buffer.from([10]).toString('base64')] } });
+    let vueRecue = false;
+    for (let i = 0; i < 5 && !vueRecue; i++) {
+      r3 = (await api('/lien/recevoir', { methode: 'POST', corps: { id: o2.id, apres: r3.messages.length ? r3.messages[r3.messages.length - 1][0] : 0 } })).json;
+      vueRecue = r3.messages.some(([, b]) => Buffer.from(b, 'base64')[0] === 13);
+    }
+    assert.ok(vueRecue, 'la vue de la table arrive par le lien');
+    await attendre(100);
+    assert.notStrictEqual(fantome.readyState, WebSocket.OPEN, 'la WebSocket fantôme est fermée');
+    // Un joueur vraiment entré (il a confirmé) n'est jamais repris par un autre lien avec son sessionId.
+    const o3 = (await api('/lien/ouvrir', { methode: 'POST', corps: { url: chemin } })).json;
+    await attendre(50);
+    const r4 = (await api('/lien/recevoir', { methode: 'POST', corps: { id: o3.id, apres: 0 } })).json;
+    assert.strictEqual(Buffer.from(r4.messages[0][1], 'base64')[0], 11, 'refusé : le joueur a déjà confirmé');
+    await api('/lien/fermer', { methode: 'POST', corps: { id: o2.id, code: 1000 } });
   });
   await test('entraînement : pause et reprise (robots et chrono arrêtés)', async () => {
     const x = await invite('PauseSolo');
