@@ -896,8 +896,12 @@ class App extends ChangeNotifier {
   Future<String> _diagnosticConnexion(ErreurSalle e, {required int essais, required int duree, required String salle}) async {
     final etape = e.etape ?? 'websocket';
     final sonde = etape == 'http' ? null : await _serveur.sondeWebSocket();
-    final ref = etape == 'http' ? 'H' : etape == 'refus' ? 'R' : sonde == 'ok' ? 'W1' : 'W0';
-    Api.post('/connexion-ratee', {'etape': etape, 'sonde': sonde, 'lien': Canal.dernierParHttp ? 'http' : 'ws', 'code': e.code, 'essais': essais, 'duree': duree, 'salle': salle}).catchError((_) => null);
+    // Détail après la lettre (chemin, code, début du message du serveur) : une capture d'écran du joueur suffit à comprendre.
+    final lien = Canal.dernierParHttp ? 'http' : 'ws';
+    final m = e.brut ?? (e.message == messageCoupure ? '' : e.message);
+    final brut = m.length > 40 ? m.substring(0, 40) : m;
+    final ref = '${etape == 'http' ? 'H' : etape == 'refus' ? 'R' : sonde == 'ok' ? 'W1' : 'W0'} · $lien ${e.code}${brut.isEmpty ? '' : ' · $brut'}';
+    Api.post('/connexion-ratee', {'etape': etape, 'sonde': sonde, 'lien': lien, 'code': e.code, 'message': m, 'essais': essais, 'duree': duree, 'salle': salle}).catchError((_) => null);
     if (etape == 'http') return 'Connexion au serveur interrompue. Vérifie ton réseau et réessaie. (réf. $ref)';
     if (sonde == 'bloquee') return 'Ton réseau ou ton téléphone bloque les parties en direct. Essaie en Wi-Fi ou coupe le VPN, puis réessaie. (réf. $ref)';
     return "La table n'a pas répondu à temps (réseau lent). Réessaie dans un instant. (réf. $ref)";

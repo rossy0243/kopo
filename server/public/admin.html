@@ -818,10 +818,10 @@ const afficher = {
         return l2.length ? `<div class="journal-diff">${l2.slice(0, 8).map(([c, a, b]) => `<div>${esc(libelle(j.action, c))} : <span class="avant">${esc(court(a))}</span> → <b>${esc(court(b))}</b></div>`).join('')}${l2.length > 8 ? `<div>… et ${l2.length - 8} de plus</div>` : ''}</div>` : '<span class="muted">aucun changement</span>';
       }
       // Partie en ligne qui n'a pas pu s'ouvrir chez un joueur : où ça a lâché, et si sa WebSocket passe.
-      if (j.action === 'connexion:ratee') {
-        const ETAPES = { http: 'réservation de la place (HTTP)', websocket: 'ouverture de la WebSocket', refus: 'refus du serveur' };
+      if (j.action.startsWith('connexion:')) {
+        const ETAPES = { http: 'réservation de la place (HTTP)', websocket: 'ouverture de la WebSocket', refus: 'refus du serveur', lien: 'refus sur le lien HTTP (noté par le serveur)' };
         const SONDES = { bloquee: 'WebSocket bloquée sur ce réseau', ok: 'WebSocket OK (le serveur a refusé)', inconnue: 'test impossible' };
-        return `<div class="journal-diff"><div>${esc(ETAPES[d.etape] || d.etape || '?')}${d.code != null ? ' · code ' + esc(String(d.code)) : ''}${d.message ? ' · ' + esc(d.message) : ''}</div>${d.sonde ? `<div><b>${esc(SONDES[d.sonde] || d.sonde)}</b></div>` : ''}<div>${esc(d.client || '')}${d.pays ? ' · ' + esc(d.pays) : ''}${d.essais ? ' · ' + d.essais + ' essais' : ''}${d.duree ? ' · ' + Math.round(d.duree / 1000) + ' s' : ''}</div><div>${esc(court(d.appareil || ''))}</div></div>`;
+        return `<div class="journal-diff"><div>${esc(ETAPES[d.etape] || d.etape || '?')}${d.code != null ? ' · code ' + esc(String(d.code)) : ''}${d.message ? ' · ' + esc(d.message) : ''}</div>${d.sonde ? `<div><b>${esc(SONDES[d.sonde] || d.sonde)}</b></div>` : ''}${d.lien || d.place ? `<div>${d.lien ? 'par ' + esc(d.lien === 'http' ? 'le lien HTTP' : 'la WebSocket') : ''}${d.place ? ' · ' + esc(d.place) : ''}${d.assis ? ' · client ' + esc(d.assis) : ''}${d.salle ? ' · ' + esc(d.salle) : ''}</div>` : ''}<div>${esc(d.client || '')}${d.pays ? ' · ' + esc(d.pays) : ''}${d.essais ? ' · ' + d.essais + ' essais' : ''}${d.duree ? ' · ' + Math.round(d.duree / 1000) + ' s' : ''}</div><div>${esc(court(d.appareil || ''))}</div></div>`;
       }
       return `<span class="muted">${esc(court(j.details || ''))}</span>`;
     };

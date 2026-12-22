@@ -32,7 +32,9 @@ class ErreurSalle implements Exception {
   /// Où ça a lâché, pour le diagnostic : 'http' (réservation de la place), 'websocket' (ouverture), 'refus' (le serveur
   /// a fermé avant d'asseoir le joueur, par exemple place expirée sur un réseau lent).
   final String? etape;
-  ErreurSalle(this.code, this.message, {this.coupure = false, this.etape});
+  /// Message brut du serveur quand il n'est pas montré tel quel (place expirée…) : pour le diagnostic seulement.
+  final String? brut;
+  ErreurSalle(this.code, this.message, {this.coupure = false, this.etape, this.brut});
   @override
   String toString() => message;
 }
@@ -164,7 +166,7 @@ class Salle {
           final code = (d.lire() as num?)?.toInt() ?? 0;
           final message = (d.fini ? '' : d.lire())?.toString() ?? '';
           // Code < 4000 (place expirée, salle disparue) : pas un refus du jeu, ça vaut la peine de réessayer.
-          if (!entree.isCompleted) entree.completeError(code < 4000 ? ErreurSalle(code, messageCoupure, coupure: true, etape: 'refus') : ErreurSalle(code, message));
+          if (!entree.isCompleted) entree.completeError(code < 4000 ? ErreurSalle(code, messageCoupure, coupure: true, etape: 'refus', brut: message) : ErreurSalle(code, message));
         case Protocole.roomData:
           final d = MsgPackDecodeur(o, 1);
           final type = d.lire().toString();

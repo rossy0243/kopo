@@ -2048,6 +2048,12 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual(r.messages.length && r.ferme, null, 'fermeture lue après confirmation du message');
     const r2 = (await api('/lien/recevoir', { methode: 'POST', corps: { id: o.id, apres: r.messages[0][0] } })).json;
     assert.deepStrictEqual(r2, { messages: [], ferme: 4002 });
+    // Le serveur note lui-même le refus au Journal (« Connexions ratées »), avec la raison et l'état de la place.
+    const notes = (await srv.base.query("SELECT details FROM journal_admin WHERE action = 'connexion:refus' ORDER BY id DESC")).rows;
+    assert.ok(notes.length >= 1);
+    assert.strictEqual(notes[0].details.lien, 'http');
+    assert.strictEqual(notes[0].details.place, 'salle introuvable');
+    assert.match(notes[0].details.message, /seat reservation expired/);
     assert.strictEqual((await api('/lien/recevoir', { methode: 'POST', corps: { id: 'inconnu', apres: 0 } })).json.ferme, 1006);
     assert.strictEqual((await api('/lien/ouvrir', { methode: 'POST', corps: { url: 'http://pirate/x' } })).statut, 400);
     // 4. WebSocket « fantôme » (Airtel, 22/12) : elle arrive au serveur et consomme la place, mais rien ne revient au
