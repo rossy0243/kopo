@@ -94,8 +94,31 @@ async function entrer(lien, url, req) {
       ip: req.ip,
     });
   } catch (e) {
+    noterRefus(e, room, sessionId, req);
     client.error(e.code, e.message, () => lien.close(Protocol.WS_CLOSE_WITH_ERROR));
   }
+}
+
+// Entrée refusée par le lien HTTP : notée au Journal (« Connexions ratées »), sans compter sur le téléphone pour
+// l'envoyer. On y voit la raison exacte et l'état de la place. 30 par heure au plus.
+const refus = { heure: 0, n: 0 };
+let journal = null;
+function etatPlace(room, sessionId) {
+  return !room ? 'salle introuvable' : !room.reservedSeats[sessionId] ? 'aucune place'
+    : room.reservedSeats[sessionId][3] ? 'attend une reconnexion' : room.reservedSeats[sessionId][2] ? 'place déjà prise' : 'place libre';
+}
+function noterRefus(e, room, sessionId, req, { lien = 'http', place = etatPlace(room, sessionId) } = {}) {
+  const assis = room && room.clients.find((c) => c.sessionId === sessionId);
+  const details = {
+    etape: 'lien', lien, code: e.code == null ? null : String(e.code).slice(0, 12), message: String(e.message || '').slice(0, 120),
+    place, assis: assis ? ['JOINING', 'JOINED', 'RECONNECTED', 'LEAVING'][assis.state] || String(assis.state) : null,
+    salle: room ? room.roomName : null, appareil: String((req.headers && req.headers['user-agent']) || '').slice(0, 160),
+  };
+  console.log('Entrée refusée :', JSON.stringify(details));
+  const maintenant = Date.now();
+  if (maintenant - refus.heure > 36e5) { refus.heure = maintenant; refus.n = 0; }
+  if (!journal || ++refus.n > 30) return;
+  journal(details).catch((x) => console.error('Lien HTTP, journal :', x.message));
 }
 
 // La WebSocket a parfois le temps d'arriver au serveur avant que le réseau ne la coupe (Airtel RDC, 22/12) : la
@@ -123,7 +146,31 @@ async function reprendrePlace(room, sessionId, lien) {
   return true;
 }
 
-function routesLien() {
+// Même chose pour la WebSocket : une entrée refusée (fermeture 4002 juste après l'ouverture) est notée au Journal,
+// avec l'état de la place au moment où la WebSocket est arrivée.
+function surveillerWebSocket(transport) {
+  const wss = transport.wss;
+  const ecouteurs = wss.listeners('connection');
+  wss.removeAllListeners('connection');
+  wss.on('connection', (raw, req) => {
+    try {
+      const u = new URL('http://serveur' + req.url);
+      const sessionId = u.searchParams.get('sessionId');
+      const m = u.pathname.match(/\/[a-zA-Z0-9_-]+\/([a-zA-Z0-9_-]+)$/);
+      const room = m && matchMaker.getLocalRoomById(m[1]);
+      if (sessionId && sessionId !== 'sonde') {
+        const place = etatPlace(room, sessionId), debut = Date.now();
+        raw.once('close', (code) => {
+          if (code === Protocol.WS_CLOSE_WITH_ERROR && Date.now() - debut < 15000) try { noterRefus({ message: 'refus à l\'ouverture de la WebSocket' }, room, sessionId, req, { lien: 'ws', place }); } catch (e) { console.error('Journal des refus :', e.message); }
+        });
+      }
+    } catch (e) {}
+    for (const f of ecouteurs) f.call(wss, raw, req);
+  });
+}
+
+function routesLien({ base } = {}) {
+  if (base) journal = (details) => base.query('INSERT INTO journal_admin (action, cible, details) VALUES ($1,$2,$3)', ['connexion:refus', null, JSON.stringify(details)]);
   const r = express.Router();
   // text/plain accepté aussi : le navigateur n'envoie alors pas de requête préalable OPTIONS (une de moins en 4G).
   r.use(express.json({ limit: '256kb', type: ['application/json', 'text/plain'] }));
@@ -180,4 +227,4 @@ function routesLien() {
   return r;
 }
 
-module.exports = { routesLien, liens };
+module.exports = { routesLien, liens, surveillerWebSocket };

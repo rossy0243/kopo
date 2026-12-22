@@ -8573,7 +8573,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = '2ce9c3b7489b'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = '0f653fe21025'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true, conseils: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -9025,9 +9025,11 @@ svg .vb { transform-box: view-box; }
   async function diagnosticConnexion(e, infos) {
     const etape = e && e.name === 'ServerError' ? (e.message ? 'refus' : 'websocket') : 'http';
     const sonde = etape === 'http' ? null : await sondeWebSocket();
-    const ref = etape === 'http' ? 'H' : etape === 'refus' ? 'R' : sonde === 'ok' ? 'W1' : 'W0';
+    // Détail après la lettre (chemin, code, début du message du serveur) : une capture d'écran du joueur suffit à comprendre.
+    const lien = window.KopoSocket && KopoSocket.dernierParHttp ? 'http' : 'ws';
+    const ref = (etape === 'http' ? 'H' : etape === 'refus' ? 'R' : sonde === 'ok' ? 'W1' : 'W0') + ' · ' + lien + (e && e.code != null ? ' ' + e.code : '') + (e && e.message ? ' · ' + String(e.message).slice(0, 40) : '');
     const c = compteLocal();
-    if (c) fetch(c.serveur + '/api/connexion-ratee', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.jeton }, body: JSON.stringify(Object.assign({ etape, sonde, lien: window.KopoSocket && KopoSocket.dernierParHttp ? 'http' : 'ws', code: e && e.code != null ? e.code : null, message: e && e.message }, infos)) }).catch(() => {});
+    if (c) fetch(c.serveur + '/api/connexion-ratee', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + c.jeton }, body: JSON.stringify(Object.assign({ etape, sonde, lien, code: e && e.code != null ? e.code : null, message: e && e.message }, infos)) }).catch(() => {});
     if (etape === 'http') return `Connexion au serveur interrompue. Vérifie ton réseau et réessaie. (réf. ${ref})`;
     if (sonde === 'bloquee') return `Ton réseau ou ton téléphone bloque les parties en direct. Essaie en Wi-Fi, coupe le VPN ou le bloqueur de pubs, ou joue dans l'appli Masano. (réf. ${ref})`;
     return `La table n'a pas répondu à temps (réseau lent). Réessaie dans un instant. (réf. ${ref})`;
