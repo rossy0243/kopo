@@ -42,7 +42,7 @@ class MessageSalle {
 }
 
 class MasanoServeur {
-  /// Adresse du serveur, par exemple https://kopo-serveur.onrender.com
+  /// Adresse du serveur, par exemple https://serveur.masano.online
   final Uri adresse;
   final HttpClient _http = HttpClient();
 

@@ -4,8 +4,8 @@ Ce guide dit, écran par écran, ce que l'appli appelle sur le serveur. Le déta
 
 ## 1. Adresses et versions
 
-- API : `https://kopo-serveur.onrender.com/api/v1/…` (le site garde `/api/…`, mêmes routes).
-- Salles de jeu : `https://kopo-serveur.onrender.com/matchmake/…` puis `wss://kopo-serveur.onrender.com/…` (voir temps-reel.md).
+- API : `https://serveur.masano.online/api/v1/…` (le site garde `/api/…`, mêmes routes).
+- Salles de jeu : `https://serveur.masano.online/matchmake/…` puis `wss://serveur.masano.online/…` (voir temps-reel.md).
 - Envoyer sur **chaque** requête : `X-Masano-Client: android/1.0.0` (ou `ios/1.0.0`), avec la version de l'appli.
 - Si l'appli est trop ancienne (version minimale réglée dans le tableau de bord, onglet Pilotage, « Applis mobiles »), toutes les routes répondent **426** avec `miseAJour.store` : afficher l'écran « Mets à jour » avec ce lien. `GET /config` ne répond jamais 426 mais donne `miseAJour: true`.
 

@@ -28,10 +28,11 @@
 // Requêtes « simples » (sans requête OPTIONS préalable) contre requêtes qui en demandent une (en-tête
 // Authorization, JSON), WebSocket, lien HTTP. Rien n'est modifié sur le compte.
 'use strict';
-const SERVEUR = 'https://kopo-serveur.onrender.com';
+const SERVEUR = 'https://serveur.masano.online', ANCIEN = 'https://kopo-serveur.onrender.com';
 const compte = (() => { try { const c = JSON.parse(localStorage.getItem('kopo-compte-serveur') || 'null'); return c && c.jeton ? c : null; } catch (e) { return null; } })();
 const essais = [
   ['A', 'GET simple (/sante)', () => req('/sante')],
+  ['Z', 'Ancienne adresse onrender.com (/sante)', () => req('/sante', {}, ANCIEN)],
   ['B', 'GET simple (/api/en-ligne)', () => req('/api/en-ligne')],
   ['C', 'GET avec compte (/api/moi)', () => compte ? req('/api/moi', { headers: { authorization: 'Bearer ' + compte.jeton } }) : Promise.resolve('pas de compte sur ce téléphone')],
   ['D', 'POST texte simple (/lien/fermer)', () => req('/lien/fermer', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{"id":"test"}' })],
@@ -41,10 +42,10 @@ const essais = [
   ['H', 'GET avec compte, 2e fois', () => compte ? req('/api/moi', { headers: { authorization: 'Bearer ' + compte.jeton } }) : Promise.resolve('pas de compte')],
   ['I', 'WebSocket', () => ws()],
 ];
-function req(chemin, opts = {}) {
+function req(chemin, opts = {}, base = SERVEUR) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 15000);
-  return fetch(SERVEUR + chemin, Object.assign({ cache: 'no-store', signal: ctrl.signal }, opts))
+  return fetch(base + chemin, Object.assign({ cache: 'no-store', signal: ctrl.signal }, opts))
     .then((r) => 'HTTP ' + r.status)
     .catch((e) => { throw new Error(e.name === 'AbortError' ? 'rien après 15 s' : (e.message || String(e))); })
     .finally(() => clearTimeout(t));
