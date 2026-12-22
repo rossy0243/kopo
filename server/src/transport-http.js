@@ -14,7 +14,7 @@
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
 const express = require('express');
-const { matchMaker, Protocol, getBearerToken } = require('@colyseus/core');
+const { matchMaker, Protocol, ClientState, getBearerToken, getMessageBytes } = require('@colyseus/core');
 const { WebSocketClient } = require('@colyseus/ws-transport');
 
 const ATTENTE_MS = 20000; // durée max d'une requête « recevoir » (Render coupe vers 100 s, les proxys mobiles plus tôt)
@@ -85,6 +85,7 @@ async function entrer(lien, url, req) {
   const m = u.pathname.match(/\/[a-zA-Z0-9_-]+\/([a-zA-Z0-9_-]+)$/);
   const room = m && matchMaker.getLocalRoomById(m[1]);
   const client = new WebSocketClient(sessionId, lien);
+  if (room && sessionId && await reprendrePlace(room, sessionId, lien)) return;
   try {
     if (!room || !room.hasReservedSeat(sessionId, u.searchParams.get('reconnectionToken'))) throw new Error('seat reservation expired.');
     await room._onJoin(client, {
@@ -95,6 +96,31 @@ async function entrer(lien, url, req) {
   } catch (e) {
     client.error(e.code, e.message, () => lien.close(Protocol.WS_CLOSE_WITH_ERROR));
   }
+}
+
+// La WebSocket a parfois le temps d'arriver au serveur avant que le réseau ne la coupe (Airtel RDC, 22/12) : la
+// salle assied le joueur avec cette WebSocket « fantôme » (sa place est consommée), mais rien ne revient au
+// téléphone, qui bascule sur le lien HTTP avec la même place… refusée (« seat reservation expired », réf. R).
+// Si ce sessionId est déjà assis sans avoir jamais confirmé son entrée (état JOINING : il n'a rien reçu), le lien
+// reprend ce client : même place, même jeton de reconnexion, et la salle renvoie JOIN_ROOM par le lien.
+// Un joueur vraiment connecté (JOINED) n'est jamais repris : on ne peut pas voler la place de quelqu'un.
+async function reprendrePlace(room, sessionId, lien) {
+  // Entrée en cours avec la WebSocket (onAuth, onJoin) : on attend qu'elle finisse, 10 s au plus.
+  for (let i = 0; i < 100 && room.reservedSeats[sessionId] && room.reservedSeats[sessionId][2] === true; i++) await new Promise((r) => setTimeout(r, 100));
+  if (room.reservedSeats[sessionId]) return false; // place libre (cas normal) ou toujours en cours
+  const ancien = room.clients.find((c) => c.sessionId === sessionId && c.state === ClientState.JOINING);
+  if (!ancien || !ancien.ref || ancien.ref === lien) return false;
+  const vieux = ancien.ref;
+  const partir = vieux.onleave; // _onLeave de la salle, lié à ce client
+  vieux.removeAllListeners('message');
+  if (partir) vieux.removeListener('close', partir);
+  ancien.ref = lien;
+  lien.onleave = partir;
+  if (partir) lien.once('close', partir);
+  lien.on('message', room._onMessage.bind(room, ancien));
+  try { if (vieux.terminate) vieux.terminate(); else vieux.close(1000); } catch (e) {}
+  ancien.raw(getMessageBytes[Protocol.JOIN_ROOM](ancien.reconnectionToken, room._serializer.id, room._serializer.handshake && room._serializer.handshake()));
+  return true;
 }
 
 function routesLien() {
