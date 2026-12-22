@@ -7,8 +7,8 @@
   var appli = q.get('appli') === '1';
   // ?serveur= pour les essais en local seulement (comme le jeu).
   var essai = q.get('serveur');
-  var serveur = essai && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(essai) ? essai.replace(/\/$/, '') : 'https://kopo-serveur.onrender.com';
-  var suite = (appli ? '?appli=1' : '') + (essai && serveur !== 'https://kopo-serveur.onrender.com' ? (appli ? '&' : '?') + 'serveur=' + encodeURIComponent(serveur) : '');
+  var serveur = essai && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(essai) ? essai.replace(/\/$/, '') : 'https://serveur.masano.online';
+  var suite = (appli ? '?appli=1' : '') + (essai && serveur !== 'https://serveur.masano.online' ? (appli ? '&' : '?') + 'serveur=' + encodeURIComponent(serveur) : '');
 
   // Ouverte depuis une appli des stores (?appli=1) : pas de lien vers le reste du site, seulement entre les pages légales.
   function liensAppli() {

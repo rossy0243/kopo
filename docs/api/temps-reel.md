@@ -27,7 +27,7 @@ Refus à l'entrée (message à afficher tel quel) : `Connexion requise.`, `Ce co
 ### 2.1 Réserver une place (HTTP)
 
 ```
-POST https://kopo-serveur.onrender.com/matchmake/<méthode>/<salle>
+POST https://serveur.masano.online/matchmake/<méthode>/<salle>
 Content-Type: application/json
 
 { "jeton": "<jeton Masano>", "code": "ABCD" }
@@ -47,7 +47,7 @@ La réponse est **toujours 200**. Succès :
 ### 2.2 Ouvrir le WebSocket
 
 ```
-wss://kopo-serveur.onrender.com/<processId>/<roomId>?sessionId=<sessionId>
+wss://serveur.masano.online/<processId>/<roomId>?sessionId=<sessionId>
 ```
 
 (si `publicAddress` est donné, il remplace l'hôte). La place réservée expire après quelques secondes : se connecter tout de suite.
@@ -222,7 +222,7 @@ Dans la vue, `joueurs[].plus` vaut `true` pour un abonné (couronne dorée). `pe
 ## 6. Exemple complet en Dart
 
 ```dart
-final serveur = MasanoServeur('https://kopo-serveur.onrender.com');
+final serveur = MasanoServeur('https://serveur.masano.online');
 final salle = await serveur.creer('entrainement', {'jeton': jeton, 'jeu': 'kopo', 'robots': 3, 'niveau': 'normaux'});
 salle.sur('vue').listen((v) => afficher(v as Map));
 salle.sur('erreur').listen((e) => toast(e.toString()));

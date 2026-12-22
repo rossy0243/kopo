@@ -8,7 +8,8 @@ import 'package:http/http.dart' as http;
 import '../commun/stock.dart';
 
 class Api {
-  static const serveurParDefaut = 'https://kopo-serveur.onrender.com';
+  /// Adresse à nous (23/12) : Airtel RDC bloque toutes les adresses *.onrender.com. Même serveur Render, autre nom.
+  static const serveurParDefaut = 'https://serveur.masano.online';
   /// Pour essayer un autre serveur : flutter run --dart-define=SERVEUR=http://10.0.2.2:2567
   static const serveur = String.fromEnvironment('SERVEUR', defaultValue: serveurParDefaut);
   /// Version de l'appli (pubspec.yaml), lue au démarrage (main.dart) : c'est elle qu'envoie X-Masano-Client et que le

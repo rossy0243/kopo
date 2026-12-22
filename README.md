@@ -79,6 +79,7 @@ Depuis novembre 2026 le jeu est sur `https://masano.online/` (domaine personnali
 - `NOUVELLE_ADRESSE` = `https://masano.online/` ; `ANCIENNES_ADRESSES` (onrender et github.io) redirigent vers elle avec les données du téléphone, comme ci-dessus. L'ancienne adresse onrender reste donc utilisable (elle renvoie au bon endroit).
 - Render : `SITE_URL` = `https://masano.online/` sur le site **et** le serveur, `ORIGINES` du serveur contient `https://masano.online` et `https://www.masano.online`.
 - Supabase : `https://masano.online/**` dans les *Redirect URLs*, *Site URL* = `https://masano.online/`.
+- **Serveur sur `https://serveur.masano.online`** (23/12) : Airtel RDC bloque toutes les adresses `*.onrender.com` (page `legal/test-reseau.html` : aucune requête vers `kopo-serveur.onrender.com` ne passe, le site masano.online oui). Domaine personnalisé du service `kopo-serveur` sur Render (Settings → Custom Domains), DNS : `serveur` en CNAME vers `kopo-serveur.onrender.com` (si Airtel ne le résout pas, `serveur` en A vers `216.24.57.1`). Le site, les pages légales et l'appli (1.0.5) l'utilisent ; le compte gardé sur le téléphone suit (`ANCIENS_SERVEURS`). L'ancienne adresse reste en service pour les anciennes versions de l'appli et pour SasPay (`PAIEMENT_URL_SERVEUR`).
 
 ## Licence
 Tous droits réservés. Voir [LICENSE](LICENSE) : le dépôt est public pour la mise en ligne, mais sa réutilisation n'est pas autorisée.
