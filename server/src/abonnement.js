@@ -178,16 +178,20 @@ function creerAbonnement(base_, env = process.env) {
       return { ok: true, joueurs: lignes.length, jours: n, ids: lignes.map((l) => l.id), cible: c.resume, message: msg };
     },
 
-    // Tableau de bord : annuler une activation (essai, erreur). Ses jours sont retirés de la date de fin (plus d'abonnement
-    // si elle est passée) et ses francs sortent du total. Une activation ne s'annule qu'une fois.
+    // Tableau de bord : annuler une activation (essai, erreur). Seuls ses jours pas encore écoulés sont retirés de la date
+    // de fin (plus d'abonnement si elle est passée) et ses francs sortent du total. Une activation ne s'annule qu'une fois.
+    // Une activation déjà écoulée (sa fin est passée) ne s'annule plus : sinon on retirerait des jours payés ensuite.
     async annuler(id) {
       const n = Math.trunc(Number(id));
       if (!(n > 0)) throw erreur('Activation inconnue.', 404);
       return base_.transaction(async (q) => {
-        const a = (await q.query('UPDATE abonnements SET annule_le = now() WHERE id = $1 AND annule_le IS NULL RETURNING compte_id, formule, francs, jours', [n])).rows[0];
+        const a = (await q.query('SELECT compte_id, formule, francs, jours, jusqu, jusqu <= now() AS ecoulee FROM abonnements WHERE id = $1 AND annule_le IS NULL FOR UPDATE', [n])).rows[0];
         if (!a) throw erreur('Activation introuvable ou déjà annulée.', 404);
-        const r = await q.query(`UPDATE comptes SET kopo_plus_jusqu = CASE WHEN kopo_plus_jusqu - make_interval(days => $2) > now()
-          THEN kopo_plus_jusqu - make_interval(days => $2) ELSE NULL END WHERE id = $1 RETURNING kopo_plus_jusqu, pseudo, numero`, [a.compte_id, a.jours]);
+        if (a.ecoulee) throw erreur('Cette activation est déjà écoulée : il n\'y a plus rien à annuler.', 409);
+        await q.query('UPDATE abonnements SET annule_le = now() WHERE id = $1', [n]);
+        // Ce qui reste de cette activation : ses jours, ou moins si une partie est déjà passée.
+        const r = await q.query(`UPDATE comptes SET kopo_plus_jusqu = CASE WHEN kopo_plus_jusqu - LEAST(make_interval(days => $2), $3::timestamptz - now()) > now()
+          THEN kopo_plus_jusqu - LEAST(make_interval(days => $2), $3::timestamptz - now()) ELSE NULL END WHERE id = $1 RETURNING kopo_plus_jusqu, pseudo, numero`, [a.compte_id, a.jours, a.jusqu]);
         const c = r.rows[0];
         return { ok: true, compte: a.compte_id, joueur: `${c.pseudo}#${c.numero}`, formule: a.formule, francs: a.francs, jusqu: c.kopo_plus_jusqu };
       });

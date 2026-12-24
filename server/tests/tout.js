@@ -2288,6 +2288,30 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.ok(Math.abs(new Date(x.json.jusqu) - (Date.now() + 7 * 864e5)) < 120e3);
     assert.ok((await api('/admin/api/journal', { jeton: adminJeton })).json.some((l) => l.action === 'abonnement:offert'));
   });
+  await test('Kopo+ : un cadeau déjà écoulé ne s\'annule plus et ne retire rien de l\'abonnement payé ensuite', async () => {
+    const a = await invite('KpEcoule');
+    const nom = a.compte.pseudo + '#' + a.compte.numero;
+    await api('/admin/api/abonnements/offrir', { methode: 'POST', jeton: adminJeton, corps: { cible: { type: 'joueur', joueur: nom }, jours: 7, message: 'Joyeuses fêtes !' } });
+    // Le cadeau est fini depuis hier, puis le joueur paie un mois.
+    await srv.base.query("UPDATE comptes SET kopo_plus_jusqu = now() - interval '1 day' WHERE id = $1", [a.compte.id]);
+    await srv.base.query("UPDATE abonnements SET jusqu = now() - interval '1 day', cree_le = now() - interval '8 days' WHERE compte_id = $1 AND formule = 'cadeau'", [a.compte.id]);
+    const paye = await api('/admin/api/abonnements/activer', { methode: 'POST', jeton: adminJeton, corps: { joueur: nom, formule: 'mois', message: 'MM-123' } });
+    const ligne = (await api('/admin/api/abonnements', { jeton: adminJeton })).json.activations.find((l) => l.compte === a.compte.id && l.formule === 'cadeau');
+    const x = await api(`/admin/api/abonnements/${ligne.id}/annuler`, { methode: 'POST', jeton: adminJeton });
+    assert.strictEqual(x.statut, 409);
+    assert.strictEqual(new Date((await api('/api/moi', { jeton: a.jeton })).json.compte.kopoPlusJusqu).getTime(), new Date(paye.json.jusqu).getTime());
+    // Un cadeau à moitié écoulé : seuls les jours qui restent sont retirés.
+    const b = await invite('KpMoitie');
+    const nomB = b.compte.pseudo + '#' + b.compte.numero;
+    await api('/admin/api/abonnements/offrir', { methode: 'POST', jeton: adminJeton, corps: { cible: { type: 'joueur', joueur: nomB }, jours: 10, message: 'Joyeuses fêtes !' } });
+    await srv.base.query("UPDATE comptes SET kopo_plus_jusqu = now() + interval '5 days' WHERE id = $1", [b.compte.id]);
+    await srv.base.query("UPDATE abonnements SET jusqu = now() + interval '5 days' WHERE compte_id = $1 AND formule = 'cadeau'", [b.compte.id]);
+    const pB = await api('/admin/api/abonnements/activer', { methode: 'POST', jeton: adminJeton, corps: { joueur: nomB, formule: 'mois', message: 'MM-456' } });
+    const lB = (await api('/admin/api/abonnements', { jeton: adminJeton })).json.activations.find((l) => l.compte === b.compte.id && l.formule === 'cadeau');
+    const y = await api(`/admin/api/abonnements/${lB.id}/annuler`, { methode: 'POST', jeton: adminJeton });
+    assert.strictEqual(y.statut, 200);
+    assert.ok(Math.abs(new Date(y.json.jusqu) - (new Date(pB.json.jusqu) - 5 * 864e5)) < 120e3, 'le mois payé reste entier');
+  });
   await test('bienvenue : essai Kopo+ de 7 jours (une fois, compte Google) et rappel la veille de la fin', async () => {
     const inv = await invite('EssaiInvite');
     const o = (await api('/api/v1/abonnement', { jeton: inv.jeton })).json;
