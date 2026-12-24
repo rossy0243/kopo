@@ -110,3 +110,36 @@ a { display: inline-block; margin-top: 16px; padding: 12px 22px; border-radius: 
   fs.writeFileSync(ici('_partage/' + jeu + '/index.html'), page);
   console.log('_partage/' + jeu + '/index.html :', page.length, 'octets');
 }
+
+// Référencement : robots.txt et sitemap.xml (publiés à la racine du site avec les pages de partage).
+// Seules les pages publiques utiles sont listées ; le tableau de bord et l'API sont sur le serveur, pas ici.
+const pagesSitemap = ['', 'legal/conditions.html', 'legal/confidentialite.html'];
+fs.writeFileSync(ici('_partage/sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${pagesSitemap.map((p) => `  <url><loc>${site}${p}</loc></url>`).join('\n')}
+</urlset>
+`);
+fs.writeFileSync(ici('_partage/robots.txt'), `User-agent: *
+Allow: /
+
+Sitemap: ${site}sitemap.xml
+`);
+console.log('_partage/sitemap.xml et _partage/robots.txt');
+
+// iPhone (Universal Links) : .well-known/apple-app-site-association, pour que les liens masano.online (tables, Bandes,
+// parrainage) ouvrent l'appli Masano. Il faut l'identifiant d'équipe Apple (10 caractères, page Membership du compte
+// développeur) dans APPLE_TEAM_ID sur Render (site « kopo ») ; sans lui, pas de fichier (les liens ouvrent Safari).
+// Mêmes chemins que l'intent-filter Android (mobile/android/app/src/main/AndroidManifest.xml).
+const equipeApple = (process.env.APPLE_TEAM_ID || '').trim().toUpperCase();
+if (/^[A-Z0-9]{10}$/.test(equipeApple)) {
+  fs.mkdirSync(ici('_partage/.well-known'), { recursive: true });
+  fs.writeFileSync(ici('_partage/.well-known/apple-app-site-association'), JSON.stringify({
+    applinks: { details: [{
+      appIDs: [equipeApple + '.com.masano.masano'],
+      components: [{ '/': '/' }, { '/': '/index.html' }, { '/': '/kopo*' }, { '/': '/inter8*' }],
+    }] },
+  }, null, 2) + '\n');
+  console.log('_partage/.well-known/apple-app-site-association (équipe ' + equipeApple + ')');
+} else if (equipeApple) {
+  console.warn('APPLE_TEAM_ID invalide (10 lettres ou chiffres attendus) : pas de fichier apple-app-site-association.');
+}

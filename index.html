@@ -15,6 +15,7 @@
 <meta property="og:locale" content="fr_FR">
 <meta property="og:title" content="Masano · Kopo et Inter (8), les jeux de cartes entre amis">
 <meta property="og:description" content="Deux jeux de cartes, une seule appli. De 2 à 9 joueurs, en ligne ou autour de la table. Gratuit, viens jouer !">
+<link rel="canonical" href="https://rossy0243.github.io/kopo/">
 <meta property="og:url" content="https://rossy0243.github.io/kopo/">
 <meta property="og:image" content="https://rossy0243.github.io/kopo/icons/og-masano.png?v=2">
 <meta property="og:image:secure_url" content="https://rossy0243.github.io/kopo/icons/og-masano.png?v=2">
@@ -23,6 +24,12 @@
 <meta property="og:image:alt" content="Masano : Kopo et Inter (8), jeux de cartes entre amis">
 <meta name="twitter:card" content="summary_large_image">
 <title>Masano · Kopo et Inter (8)</title>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"WebSite","name":"Masano","url":"https://rossy0243.github.io/kopo/","inLanguage":"fr"},
+{"@type":"VideoGame","name":"Masano · Kopo et Inter (8)","url":"https://rossy0243.github.io/kopo/","image":"https://rossy0243.github.io/kopo/icons/og-masano.png","description":"Le Kopo et Inter (8), les jeux de cartes qu'on joue entre amis. De 2 à 9 joueurs, en ligne, autour de la table ou contre les robots. Gratuit.","genre":["Jeu de cartes"],"inLanguage":"fr","gamePlatform":["Navigateur web","Android"],"applicationCategory":"GameApplication","operatingSystem":"Web, Android","numberOfPlayers":{"@type":"QuantitativeValue","minValue":2,"maxValue":9},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"sameAs":["https://play.google.com/store/apps/details?id=com.masano.masano"]}
+]}
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -8573,7 +8580,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = '2aeaee57fbb8'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = '52c455b00e31'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true, conseils: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
