@@ -1937,7 +1937,9 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       <ul class="regles">
         <li>Il ne te reste que des cartes de la couleur du tour (ou une seule couleur quand tu ouvres) ? Touche <b>Tout poser</b> : tu les poses toutes d'un coup et tu es qualifié.</li>
         <li>Les cartes avec lesquelles on sort ne comptent pas : personne ne peut les ramasser.</li>
+        <li>Tu dois relancer mais il ne te reste que la couleur interdite ? Tu <b>poses tout</b> et tu es qualifié. Le joueur suivant relance, dans la couleur de son choix.</li>
         <li><b>Katapss</b> : tu reçois 4 cartes de la même couleur, ou ta plus forte carte est un 4 ? Annonce-le avant de jouer ou de ramasser : qualifié tout de suite. En duel et en finale, seules les 4 cartes de la même couleur comptent : une main dont la plus forte carte est un 4 est montrée à tous et on redistribue.</li>
+        <li>Si <b>tous</b> les joueurs de la manche ont un Katapss, le dernier à l'annoncer est éliminé.</li>
       </ul>
       <p class="regles-note">36 cartes, du 2 au 10 dans les 4 couleurs. Le 10 est la plus forte. On tourne dans le sens des aiguilles d'une montre.</p>
     </template>
@@ -1970,6 +1972,11 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
         <li><b>Simple</b> : 1 paquet avec jokers (54 cartes), de 2 à 8 joueurs.</li>
         <li><b>Délire</b> : 2 paquets (108 cartes).</li>
         <li>En option, dans les deux styles, le <b>J retour</b> : chaque valet posé inverse le sens du jeu (sans effet à 2 joueurs).</li>
+      </ul>
+      <p class="regles-titre">Le Cahier</p>
+      <ul class="regles">
+        <li>En salon privé ou contre les robots, tu peux jouer au <b>Cahier</b> : la donne s'arrête dès qu'un joueur sort. Il marque 0, les autres comptent les cartes qui leur restent.</li>
+        <li data-bareme-cahier></li>
       </ul>
       <p class="regles-note">La carte de départ n'est jamais un 8. Si c'est un 2, un 10, un As, un joker (ou un valet avec le J retour), son effet s'applique au premier joueur. On tourne dans le sens des aiguilles d'une montre.</p>
     </template>
@@ -3692,7 +3699,10 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       b.onclick = () => { b.disabled = true; envoyer({ type: 'action', action: { type: 'katapss' } }); };
       zk.append(b);
     }
-    $('titreMain').textContent = `Ta main (${m.main.length} carte${m.main.length > 1 ? 's' : ''})` + (jouables.size ? ' · touche une carte' : '');
+    // Dernière carte, sans autre coup que « Tout poser » : la carte se touche aussi (elle n'est pas grisée).
+    const derniere = actions.some((a) => a.type === 'toutPoser') && m.main.length === 1 && !jouables.size;
+    let boutonPoser = null;
+    $('titreMain').textContent = `Ta main (${m.main.length} carte${m.main.length > 1 ? 's' : ''})` + (jouables.size || derniere ? ' · touche une carte' : '');
     const main = $('main'), cartesMain = [];
     const triee = trierMain(m.main);
     triee.forEach((c, i) => {
@@ -3709,6 +3719,9 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
           if (carteChoisie === c) jouerCarte(c);
           else { carteChoisie = c; afficherPartie(vueActuelle); }
         };
+      } else if (derniere) {
+        b.classList.add('jouable');
+        b.onclick = () => { if (boutonPoser && !boutonPoser.disabled) boutonPoser.click(); };
       } else if (monTour) b.disabled = true;
       cartesMain.push(b);
     });
@@ -3722,7 +3735,8 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       act.append(b);
     }
     if (actions.some((a) => a.type === 'toutPoser')) {
-      const b = el('button', 'btn large' + (jouables.size ? '' : ' principal'), `Tout poser (${m.main.length} carte${m.main.length > 1 ? 's' : ''}) et sortir`);
+      const b = el('button', 'btn large' + (jouables.size ? '' : ' principal'), m.main.length === 1 ? 'Poser ta dernière carte et sortir' : `Tout poser (${m.main.length} cartes) et sortir`);
+      boutonPoser = b;
       const poser = () => { b.disabled = true; envoyer({ type: 'action', action: { type: 'toutPoser' } }); };
       b.onclick = () => prefs.confirmerToutPoser
         ? demanderConfirmation(`Tu poses tes ${m.main.length} carte${m.main.length > 1 ? 's' : ''} et tu sors de la manche.`, poser, { titre: 'Tout poser ?', oui: 'Oui, tout poser' })
@@ -3914,7 +3928,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     else if (monTour) {
       if (v.chrono) cons.append(el('span', 'secondes', ''), ' ');
       cons.append(el('em', null, 'À toi !'));
-      if (!coups.length) cons.append(m.aPioche ? ' Tu ne peux pas jouer la carte piochée : passe.' : ' Aucune carte ne va : pioche.');
+      if (!coups.length) cons.append(m.aPioche ? ' Tu ne peux pas jouer la carte piochée : passe.' : m.piochable === 0 ? ' Plus rien à piocher : passe ton tour.' : ' Aucune carte ne va : pioche.');
     }
     if (v.robots === 'gentils') {
       const aide = aideGuideeInter(v);
@@ -4491,7 +4505,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     if (!A || !('actif' in A)) {
       try { if (MODE_SERVEUR && compteLocal()) A = await apiJoueur('/abonnement'); } catch (e) {}
     }
-    if (!A) A = { actif: false, paiement: false, formules: [{ id: 'mois', nom: '1 mois', francs: 2500, jours: 30 }, { id: 'an', nom: '1 an', francs: 25000, jours: 365, note: '2 mois offerts' }], avantages: ['Parle et entends les autres abonnés de ta table', 'Couronne dorée à côté de ton pseudo', 'Voie Kopo+ du parcours de saison (apparences en plus)'] };
+    if (!A) A = { actif: false, paiement: false, formules: [{ id: 'mois', nom: '1 mois', francs: 2500, jours: 30 }, { id: 'an', nom: '1 an', francs: 25000, jours: 365, note: '2 mois offerts' }], avantages: ['Parle et entends les autres abonnés de ta table', 'Couronne dorée à côté de ton pseudo'] };
     const z = el('div', 'abonnement');
     const tete = el('div', 'ab-tete'); tete.append(ico('couronne', 'plus-ico grand'), el('b', null, 'Kopo+'));
     z.append(tete);
@@ -6713,6 +6727,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
   }
   function pastilleNotification(a) {
     const d = a.donnees || {};
+    if (a.type === 'cadeau' && d.abonnement === 'rappel') return toast(a.texte, 'alerte'); // fin de Kopo+ demain : un rappel, pas un cadeau
     if (a.type === 'cadeau') {
       const n = Array.isArray(d.stickers) ? d.stickers.filter((id) => KopoStickers.ST[id]).length : 0;
       return toast('Cadeau de l\'équipe Masano' + (d.message ? ' : ' + d.message : '') + (n ? ` (${n} sticker${n > 1 ? 's' : ''} à envoyer depuis le chat)` : ''), 'succes');
@@ -9246,6 +9261,14 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
   // Mode Cahier (14/11) : formule et total d'élimination, gardés sur le téléphone. Les deux montants proposés
   // viennent de Pilotage (/api/config), sinon 500 et 1000 ; un total gardé qui n'est plus proposé devient le petit
   // ou le grand montant, comme sur le serveur.
+  // Barème du Cahier en une phrase (celui de Pilotage, sinon celui de départ), pour les règles d'Inter (8).
+  function texteBaremeCahier() {
+    const b = I8.baremeComplet((configServeur && configServeur.cahier) || null), t = totauxCahier();
+    const pts = (v) => `${b[v]} point${b[v] > 1 ? 's' : ''}`;
+    const fig = ['10', 'V', 'D', 'R'].every((v) => b[v] === b['10']) ? `10 et figures : ${pts('10')}` : `10 : ${pts('10')}, J : ${pts('V')}, Q : ${pts('D')}, K : ${pts('R')}`;
+    const chiffres = ['2', '3', '4', '5', '6', '7', '9'].every((v) => b[v] === Number(v)) ? 'les autres cartes, leur chiffre' : ['2', '3', '4', '5', '6', '7', '9'].map((v) => `${v} : ${pts(v)}`).join(', ');
+    return `Joker : ${pts('X')}, 8 : ${pts('8')}, As : ${pts('A')}, ${fig}, ${chiffres}. Éliminé à ${t[0]} ou ${t[1]} points (au choix de l'hôte) : le dernier qui reste gagne.`;
+  }
   const totauxCahier = () => { const t = configServeur && configServeur.cahierTotaux; return Array.isArray(t) && t.length === 2 ? t : SI.TOTAUX_CAHIER; };
   const formulesInter = () => [['normale', 'Partie normale'], ...totauxCahier().map((t) => [String(t), 'Cahier ' + t])];
   const formuleInter = () => (stock.lire('kopo-inter8-formule') === 'cahier' ? 'cahier' : 'normale');
@@ -9354,7 +9377,9 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     if (jeuChoisi() === 'inter8') {
       lien('▶ Partie guidée', () => lancerPartieGuidee('inter8'));
       if (fleuve) lien('Le Fleuve', reglesFleuve);
-      return ouvrirFenetre([el('h2', null, 'Règles d\'Inter (8)'), liens, $('modeleReglesInter').content.cloneNode(true), ok]);
+      const modele = $('modeleReglesInter').content.cloneNode(true);
+      modele.querySelector('[data-bareme-cahier]').textContent = texteBaremeCahier();
+      return ouvrirFenetre([el('h2', null, 'Règles d\'Inter (8)'), liens, modele, ok]);
     }
     lien('▶ Apprendre en jouant (1 min)', ouvrirTutoriel);
     if (fleuve) lien('Le Fleuve', reglesFleuve);

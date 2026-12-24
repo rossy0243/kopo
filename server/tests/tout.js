@@ -2275,14 +2275,14 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     const adm = (await api('/admin/api/abonnements', { jeton: adminJeton })).json;
     const ligne = adm.activations.find((l) => l.compte === g.compte.id);
     assert.strictEqual(ligne.formule, 'essai'); assert.strictEqual(ligne.francs, 0); assert.ok(adm.essais30j >= 1);
-    // La veille de la fin : une notification avec les prix, une seule fois.
+    // La veille de la fin : une notification sans prix (elle arrive aussi dans les applis des stores), une seule fois.
     await srv.base.query("UPDATE comptes SET kopo_plus_jusqu = now() + interval '20 hours' WHERE id = $1", [g.compte.id]);
     const notes = [];
     const notifier = async (id, type, texte) => { notes.push({ id, texte }); };
     await srv.abonnement.rappels(notifier);
     await srv.abonnement.rappels(notifier);
     const mien = notes.filter((n) => n.id === g.compte.id);
-    assert.strictEqual(mien.length, 1); assert.match(mien[0].texte, /essai Kopo\+ se termine demain.*2 500 FC/);
+    assert.strictEqual(mien.length, 1); assert.match(mien[0].texte, /essai Kopo\+ se termine demain/); assert.doesNotMatch(mien[0].texte, /FC/);
     // Après l'essai : plus abonné, et pas de deuxième essai.
     await srv.base.query("UPDATE comptes SET kopo_plus_jusqu = now() - interval '1 hour' WHERE id = $1", [g.compte.id]);
     assert.strictEqual((await api('/api/v1/abonnement/essai', { methode: 'POST', jeton: g.jeton })).statut, 409);
@@ -2405,7 +2405,7 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     const a = await invite('StickA'), b = await invite('StickB'), c = await invite('StickC');
     const vide = (await api('/api/v1/stickers', { jeton: a.jeton })).json;
     assert.strictEqual(vide.actif, false); assert.strictEqual(vide.vente, false);
-    assert.strictEqual(vide.stickers.length, 21); assert.deepStrictEqual(vide.soldes, {});
+    assert.strictEqual(vide.stickers.length, 24); assert.deepStrictEqual(vide.soldes, {});
     // Le serveur et les dessins du jeu (src/kopo-stickers.js) connaissent les mêmes stickers.
     assert.deepStrictEqual(vide.stickers.map((x) => x.id), require('../../src/kopo-stickers.js').IDS);
     assert.deepStrictEqual(vide.packs.map((p) => p.id), ['emotions', 'coupsDurs', 'table', 'ambiance', 'supporters']);
@@ -2478,10 +2478,10 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     const acheter = (corps) => api('/api/v1/stickers/acheter', { methode: 'POST', jeton: j.jeton, corps });
     const E = (await api('/api/v1/stickers', { jeton: j.jeton })).json;
     assert.strictEqual(E.vente, false);
-    // Prix des packs : 6 stickers = 33 % de moins que 6 × 200 ; 2 stickers = 250 au lieu de 400 ; un pack d'un seul sticker ne se vend pas.
+    // Prix des packs : 6 stickers = 33 % de moins que 6 × 200 ; Ambiance (5 stickers, avec les danses) = 650 au lieu de 1 000 ; un pack d'un seul sticker ne se vend pas.
     assert.deepStrictEqual(E.offres.sticker.map((o) => [o.pieces, o.francs]), [[200, 500], [400, 1000]], 'pièces et francs au même taux');
     assert.deepStrictEqual(E.offres.packs.emotions.map((o) => [o.pieces, o.francs]), [[800, 2000], [1600, 4000]]);
-    assert.deepStrictEqual(E.offres.packs.ambiance.map((o) => [o.pieces, o.francs]), [[250, 600], [550, 1400]]);
+    assert.deepStrictEqual(E.offres.packs.ambiance.map((o) => [o.pieces, o.francs]), [[650, 1600], [1350, 3400]]);
     assert.deepStrictEqual(E.offres.packs.supporters, []);
     assert.strictEqual((await acheter({ sticker: 'ouf', offre: 0 })).statut, 403, 'vente éteinte');
     const r0 = (await api('/admin/api/reglages', { jeton: adminJeton })).json.stickers;
