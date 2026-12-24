@@ -66,7 +66,7 @@ void main() {
     expect(taille(), 13); // il tient : taille normale
     await t.pumpWidget(cadre(Row(children: [Flexible(child: NomAjuste('Mamie_Kinshasa', style: style))]), 150));
     expect(taille(), lessThan(13)); // un peu trop long : la police rétrécit
-    expect(taille(), greaterThanOrEqualTo(13 * NomAjuste.plancher));
+    expect(taille(), greaterThanOrEqualTo(13 * NomAjuste.plancherTable));
     expect(find.byType(ShaderMask), findsNothing);
     expect(t.widget<Text>(find.text('Mamie_Kinshasa')).overflow, isNot(TextOverflow.ellipsis));
     await t.pumpWidget(cadre(Row(children: [Flexible(child: NomAjuste('Mamie_Kinshasa', style: style))]), 24));

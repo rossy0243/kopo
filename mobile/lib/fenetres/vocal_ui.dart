@@ -123,8 +123,10 @@ class NomAjuste extends StatelessWidget {
   final String nom;
   final TextStyle style;
   final TextAlign align;
-  const NomAjuste(this.nom, {super.key, required this.style, this.align = TextAlign.start});
-  static const plancher = .7;
+  /// Taille la plus petite permise, en part de la taille normale (70 % à table, un peu moins sur l'accueil).
+  final double plancher;
+  const NomAjuste(this.nom, {super.key, required this.style, this.align = TextAlign.start, this.plancher = NomAjuste.plancherTable});
+  static const plancherTable = .7;
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
         final taille = style.fontSize ?? 14;

@@ -589,6 +589,8 @@ body.accueil .app { max-width: none; min-height: 100vh; min-height: 100dvh; padd
 .profil-champ small { color: var(--muted); font-size: 11px; }
 .profil-champ input { background: none; border: 0; color: var(--ink); font: inherit; font-weight: 700; font-size: 16px; width: 130px; padding: 0; }
 .profil-champ input:focus { outline: none; }
+/* Pseudo de l'accueil : entier (police ajustée par ajusterPseudoAccueil), fondu seulement en dernier recours. */
+.profil-champ input.fondu:not(:focus) { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); }
 .profil:focus-within { border-color: var(--brass); }
 .profil.fige { cursor: pointer; } .profil.fige input { cursor: pointer; pointer-events: none; }
 .bourse { margin-left: auto; display: flex; align-items: center; gap: 7px; background: rgba(0,0,0,.3); border: 1px solid rgba(226,176,74,.45); border-radius: 99px; padding: 4px 12px 4px 4px; color: var(--ink); font: inherit; cursor: pointer; }
@@ -608,8 +610,8 @@ body.accueil .app { max-width: none; min-height: 100vh; min-height: 100dvh; padd
 .serie span { width: 22px; height: 6px; border-radius: 3px; background: var(--line); }
 .serie span.ok { background: var(--brass); }
 .note-essai { color: var(--muted); font-size: 12px; }
-@media (max-width: 420px) { .bourse-txt small, .profil-champ small { display: none; } .profil-champ input { width: 96px; max-width: 100%; } .hub-haut .logo { font-size: 30px; } .hub-haut { gap: 8px; } .profil, .profil-champ { min-width: 0; } .profil { flex: 0 1 auto; overflow: hidden; } .profil-champ { flex: 1 1 auto; } .profil-champ input { width: 100%; max-width: 96px; } }
-@media (max-width: 380px) { .hub-haut .logo { font-size: 25px; } .hub-haut { gap: 6px; } } /* petits téléphones : le pseudo garde sa place */ /* le pseudo rétrécit plutôt que de dépasser à droite */
+@media (max-width: 420px) { .bourse-txt small, .profil-champ small { display: none; } .profil-champ input { width: 96px; max-width: 100%; } .hub-haut .logo { font-size: 27px; } .hub-haut { gap: 8px; } .profil, .profil-champ { min-width: 0; } .profil { flex: 1 1 auto; overflow: hidden; padding-right: 10px; gap: 6px; } .profil .avatar { width: 34px; height: 34px; font-size: 20px; } .profil-champ { flex: 1 1 auto; } .profil-champ input { width: 100%; max-width: none; } }
+@media (max-width: 380px) { .hub-haut .logo { font-size: 23px; } .hub-haut { gap: 6px; } } /* petits téléphones : le pseudo garde sa place */ /* le pseudo rétrécit plutôt que de dépasser à droite */
 .modes { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: center; }
 .mode { position: relative; border: 0; border-radius: 14px; padding: 10px 8px; min-height: 0; aspect-ratio: 5 / 7; display: grid; justify-items: center; align-content: center; gap: 6px; text-align: center; color: #fff; font: inherit;
   background: radial-gradient(ellipse at 50% 30%, var(--table-2), var(--table) 80%); border: 1.5px solid rgba(226,176,74,.6); box-shadow: inset 0 0 0 4px var(--table), inset 0 0 0 5px rgba(226,176,74,.22), 0 8px 18px rgba(0,0,0,.45); transition: transform .12s ease, box-shadow .12s ease; }
@@ -2997,7 +2999,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     montrerEcran('ecranAccueil');
     setTimeout(verifierRemiseAFlot, 1500);
     $('info').textContent = '';
-    $('pseudo').value = nettoyerPseudo(stock.lire('kopo-pseudo') || '');
+    $('pseudo').value = nettoyerPseudo(stock.lire('kopo-pseudo') || ''); ajusterPseudoAccueil();
     figerPseudo();
     afficherEnLigne();
     const h = location.hash.slice(1).toUpperCase();
@@ -9203,7 +9205,23 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     proposerInstallation();
   }
   $('btnBourse').onclick = () => fenetrePieces(null);
-  function majAvatar() { const p = $('pseudo').value.trim(); $('avatarLettre').textContent = p ? p[0].toUpperCase() : '?'; }
+  function majAvatar() { const p = $('pseudo').value.trim(); $('avatarLettre').textContent = p ? p[0].toUpperCase() : '?'; ajusterPseudoAccueil(); }
+  // Pseudo de l'accueil toujours entier : la police rétrécit pour qu'il tienne (jusqu'à 62 %), comme à table.
+  function ajusterPseudoAccueil() {
+    const i = $('pseudo'); if (!i) return;
+    const mesure = ajusterPseudoAccueil.ctx || (ajusterPseudoAccueil.ctx = document.createElement('canvas').getContext('2d'));
+    i.style.fontSize = ''; i.classList.remove('fondu');
+    const place = i.clientWidth; if (!place || !i.value) return;
+    const cs = getComputedStyle(i), base = parseFloat(cs.fontSize) || 16;
+    mesure.font = `${cs.fontWeight} ${base}px ${cs.fontFamily}`;
+    const large = mesure.measureText(i.value).width + 1;
+    if (large <= place) return;
+    const r = place / large, plancher = 0.62;
+    i.style.fontSize = Math.max(base * plancher, Math.floor(base * r * 4) / 4) + 'px';
+    if (r < plancher) i.classList.add('fondu');
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => ajusterPseudoAccueil()).observe($('pseudo')); // accueil affiché, téléphone tourné
+  document.fonts && document.fonts.ready.then(ajusterPseudoAccueil);
   $('pseudo').addEventListener('input', () => { const v = nettoyerPseudo($('pseudo').value, true); if (v !== $('pseudo').value) $('pseudo').value = v; majAvatar(); });
   $('profil').addEventListener('click', (e) => { if ($('pseudo').readOnly) { e.preventDefault(); ouvrirProfil(); } });
   $('btnInconnus').onclick = async () => { if (!lirePseudo() || await exigerGoogle()) return; dessinerSalles(); afficherEnLigne(); $('voileSalles').hidden = false; };
