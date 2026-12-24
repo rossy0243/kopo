@@ -11,6 +11,7 @@ import '../commun/theme.dart';
 import '../etat.dart';
 import '../reseau/api.dart';
 import '../fenetres/accueil_fenetres.dart';
+import '../fenetres/vocal_ui.dart' show NomAjuste;
 import '../fenetres/communes.dart';
 import '../fenetres/compet.dart';
 import '../fenetres/fleuve.dart';
@@ -313,7 +314,8 @@ class _Haut extends StatelessWidget {
               Flexible(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   if (!etroit) Text('Ton pseudo', style: K.texte(11, couleur: K.muted)),
-                  ConstrainedBox(constraints: BoxConstraints(maxWidth: etroit ? 96 : 130), child: Text(pseudo.isEmpty ? '—' : pseudo, overflow: TextOverflow.ellipsis, style: K.texte(16, poids: FontWeight.w700))),
+                  // Le pseudo entier : la police rétrécit pour qu'il tienne (jamais de « … »), comme sur le site.
+                  ConstrainedBox(constraints: BoxConstraints(maxWidth: etroit ? 104 : 150), child: NomAjuste(pseudo.isEmpty ? '—' : pseudo, plancher: .62, style: K.texte(16, poids: FontWeight.w700))),
                   if ((p['xp'] ?? 0) != 0) SizedBox(width: etroit ? 80 : 110, child: Padding(padding: const EdgeInsets.only(top: 3), child: Barre(n.dansNiveau / n.pourSuivant, hauteur: 4))),
                 ]),
               ),

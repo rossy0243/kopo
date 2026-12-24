@@ -59,12 +59,20 @@ void main() {
     app.vocal.parleurs = {};
   });
 
-  testWidgets('siège étroit : l\'initiale du pseudo', (t) async {
+  testWidgets('siège étroit : le pseudo reste entier, sur une ligne, sans « … »', (t) async {
     final style = K.texte(13, poids: FontWeight.w700);
-    await t.pumpWidget(cadre(Row(children: [Flexible(child: NomOuInitiale('Mamie_Kinshasa', style: style))]), 24));
-    expect(find.text('M'), findsOneWidget);
-    await t.pumpWidget(cadre(Row(children: [Flexible(child: NomOuInitiale('Mamie_Kinshasa', style: style))]), 200));
-    expect(find.text('Mamie_Kinshasa'), findsOneWidget);
+    double taille() => t.widget<Text>(find.text('Mamie_Kinshasa')).style!.fontSize!;
+    await t.pumpWidget(cadre(Row(children: [Flexible(child: NomAjuste('Mamie_Kinshasa', style: style))]), 260));
+    expect(taille(), 13); // il tient : taille normale
+    await t.pumpWidget(cadre(Row(children: [Flexible(child: NomAjuste('Mamie_Kinshasa', style: style))]), 150));
+    expect(taille(), lessThan(13)); // un peu trop long : la police rétrécit
+    expect(taille(), greaterThanOrEqualTo(13 * NomAjuste.plancherTable));
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(t.widget<Text>(find.text('Mamie_Kinshasa')).overflow, isNot(TextOverflow.ellipsis));
+    await t.pumpWidget(cadre(Row(children: [Flexible(child: NomAjuste('Mamie_Kinshasa', style: style))]), 24));
+    expect(find.text('Mamie_Kinshasa'), findsOneWidget); // jamais l'initiale seule
+    expect(find.byType(ShaderMask), findsOneWidget); // cas extrême : la fin en fondu
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('non-abonné : la fenêtre montre les deux prix en francs congolais', (t) async {

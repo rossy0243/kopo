@@ -12,9 +12,9 @@ void main() {
 
   testWidgets('les pseudos des sièges se mesurent sans fuite', experimentalLeakTesting: LeakTesting.settings.withTrackedAll(), (t) async {
     for (var i = 0; i < 50; i++) {
-      await t.pumpWidget(MaterialApp(home: Center(child: SizedBox(width: 30 + i % 3, child: NomOuInitiale('Joueur_numero_$i', style: K.texte(14))))));
+      await t.pumpWidget(MaterialApp(home: Center(child: SizedBox(width: 30 + i % 3, child: NomAjuste('Joueur_numero_$i', style: K.texte(14))))));
     }
-    expect(find.byType(NomOuInitiale), findsOneWidget);
+    expect(find.byType(NomAjuste), findsOneWidget);
   });
 
   test('largeurTexte : même mesure à chaque appel', () {

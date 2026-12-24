@@ -97,9 +97,14 @@ input.code { text-transform: uppercase; letter-spacing: 8px; font-weight: 700; t
 .pastille.neutre { background: rgba(255,255,255,.1); color: var(--muted); }
 
 /* Partie */
-.sieges { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; }
+.sieges { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; align-items: start; }
 .siege { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: rgba(0,0,0,.18); display: grid; gap: 3px; }
-.siege .nom { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.siege .nom { font-weight: 600; font-size: 14px; overflow: hidden; white-space: nowrap; }
+/* Pseudo toujours entier sur une ligne (ajusterNoms) : police rétrécie, ou en dernier recours la fin en fondu. Jamais de « … ». */
+.siege .nom.fondu { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); }
+.siege .etat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.siege .btn-remplacer { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px 0 5px; border-radius: 99px; border: 1px solid rgba(226,176,74,.6); background: rgba(226,176,74,.14); color: var(--brass); font: inherit; font-size: 10.5px; font-weight: 700; line-height: 17px; cursor: pointer; }
+.siege .btn-remplacer .ico { width: 12px; height: 12px; }
 .siege .dos { display: flex; gap: 2px; flex-wrap: wrap; min-height: 14px; }
 .siege .dos span { width: 9px; height: 13px; border-radius: 2px; background: var(--dos-motif-petit, repeating-linear-gradient(45deg, var(--brass) 0 3px, #9c7524 3px 6px)); }
 .siege .btn.mini { padding: 3px 6px; font-size: 12px; }
@@ -155,7 +160,8 @@ input.code { text-transform: uppercase; letter-spacing: 8px; font-weight: 700; t
 .chip.interdit b { text-decoration: line-through; }
 .poses { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; min-height: 100px; }
 .pose { display: grid; justify-items: center; gap: 3px; font-size: 12px; color: var(--muted); max-width: 90px; }
-.pose .legende { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 90px; }
+.pose .legende { overflow: hidden; white-space: nowrap; max-width: 90px; }
+.pose .legende.fondu { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); }
 .pose .groupe { display: flex; }
 .pose .groupe .carte + .carte { margin-left: -34px; }
 .pose.compte-pas .carte { opacity: .45; }
@@ -273,7 +279,7 @@ body.en-jeu .toast { bottom: auto; top: calc(48px + env(safe-area-inset-top)); }
 /* Partie sur téléphone : tout tient sur un écran, sans défilement. */
 #ecranPartie { display: grid; gap: 8px; }
 .siege .ligne { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.siege .ligne .nom { flex: 1; min-width: 0; }
+.siege .ligne .nom { flex: 1; min-width: 0; line-height: 1.3; height: calc(var(--taille-nom, 15px) * 1.3); display: flex; align-items: center; }
 .siege .compte { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
 .siege .compte::before { content: ''; width: 9px; height: 13px; border-radius: 2px; background: repeating-linear-gradient(45deg, var(--brass) 0 3px, #9c7524 3px 6px); }
 .siege .pastille { justify-self: start; }
@@ -364,8 +370,18 @@ details.rappel summary { cursor: pointer; font-weight: 600; }
   body.en-jeu .siege .eventail span + span { margin-left: -9px; }
   body.en-jeu .siege .eventail .nb { margin-left: 5px; font-size: 14px; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
   body.en-jeu .siege:not(.vous) .ligne .compte { display: none; }
-  body.en-jeu .siege .ligne { background: #0b1828; border: 2px solid rgba(255,255,255,.18); border-radius: 99px; padding: 2px 10px; max-width: 118px; box-shadow: 0 3px 8px rgba(0,0,0,.4); }
-  body.en-jeu .siege .nom { font-size: 14px; font-weight: 700; text-align: center; }
+  body.en-jeu .siege .ligne { position: relative; background: #0b1828; border: 2px solid rgba(255,255,255,.18); border-radius: 99px; padding: 2px 9px; max-width: 118px; box-shadow: 0 3px 8px rgba(0,0,0,.4); }
+  /* Kopo+ : la couronne posée sur le bord de la plaque, comme un médaillon (toute la largeur pour le pseudo). */
+  body.en-jeu .siege .ligne .badge-plus { position: absolute; right: -8px; bottom: -8px; margin: 0; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: #0b1828; border: 1.5px solid var(--brass); box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  body.en-jeu .siege.courant .ligne .badge-plus { background: #1d1606; }
+  body.en-jeu .siege .ligne .badge-plus .ico { width: 11px; height: 11px; }
+  body.en-jeu .siege .ligne:has(.badge-plus) { padding-right: 12px; }
+  /* Le meneur (↻) : un médaillon à gauche de la plaque, pour la même raison. */
+  body.en-jeu .siege.meneur .ligne { padding-left: 12px; }
+  body.en-jeu .siege.meneur .ligne::after { position: absolute; left: -8px; bottom: -8px; margin: 0; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; background: #0b1828; border: 1.5px solid var(--brass); color: var(--brass); font-size: 12px; line-height: 1; }
+  body.en-jeu .siege .etat { justify-content: center; }
+  body.en-jeu .siege.vous .etat { justify-content: flex-start; }
+  body.en-jeu .siege .nom { font-size: 14px; font-weight: 700; justify-content: safe center; }
   body.en-jeu .siege.courant .ligne { background: var(--brass); color: #1d1606; border-color: #f6d488; box-shadow: 0 0 0 4px rgba(226,176,74,.35), 0 3px 8px rgba(0,0,0,.4); }
   body.en-jeu .siege.courant .compte::before { background: #1d1606; }
   body.en-jeu .siege.courant:not(.vous) { animation: none; }
@@ -573,6 +589,8 @@ body.accueil .app { max-width: none; min-height: 100vh; min-height: 100dvh; padd
 .profil-champ small { color: var(--muted); font-size: 11px; }
 .profil-champ input { background: none; border: 0; color: var(--ink); font: inherit; font-weight: 700; font-size: 16px; width: 130px; padding: 0; }
 .profil-champ input:focus { outline: none; }
+/* Pseudo de l'accueil : entier (police ajustée par ajusterPseudoAccueil), fondu seulement en dernier recours. */
+.profil-champ input.fondu:not(:focus) { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 14px), transparent); }
 .profil:focus-within { border-color: var(--brass); }
 .profil.fige { cursor: pointer; } .profil.fige input { cursor: pointer; pointer-events: none; }
 .bourse { margin-left: auto; display: flex; align-items: center; gap: 7px; background: rgba(0,0,0,.3); border: 1px solid rgba(226,176,74,.45); border-radius: 99px; padding: 4px 12px 4px 4px; color: var(--ink); font: inherit; cursor: pointer; }
@@ -581,7 +599,7 @@ body.accueil .app { max-width: none; min-height: 100vh; min-height: 100dvh; padd
 .piece { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; font-family: var(--display); font-size: 17px; color: #6b4f12;
   background: radial-gradient(circle at 35% 30%, #f8e3a6, var(--brass) 55%, #a87b26); box-shadow: inset 0 0 0 2px rgba(107,79,18,.35), 0 2px 5px rgba(0,0,0,.4); }
 .bourse-txt { display: grid; line-height: 1.05; text-align: left; }
-.bourse-txt b { font-family: var(--display); font-weight: 400; font-size: 21px; letter-spacing: 1px; color: var(--brass); }
+.bourse-txt b { font-family: var(--display); font-weight: 400; font-size: 21px; letter-spacing: 1px; color: var(--brass); white-space: nowrap; }
 .bourse-txt small { font-size: 10px; color: var(--muted); }
 .bourse-plus { display: grid; place-items: center; width: 18px; height: 18px; margin-left: -2px; border-radius: 50%; background: var(--brass); color: #1d1606; font-style: normal; font-weight: 800; font-size: 14px; line-height: 1; }
 .bourse-plus[hidden] { display: none; }
@@ -592,8 +610,10 @@ body.accueil .app { max-width: none; min-height: 100vh; min-height: 100dvh; padd
 .serie span { width: 22px; height: 6px; border-radius: 3px; background: var(--line); }
 .serie span.ok { background: var(--brass); }
 .note-essai { color: var(--muted); font-size: 12px; }
-@media (max-width: 420px) { .bourse-txt small, .profil-champ small { display: none; } .profil-champ input { width: 96px; max-width: 100%; } .hub-haut .logo { font-size: 30px; } .hub-haut { gap: 8px; } .profil, .profil-champ { min-width: 0; } .profil { flex: 0 1 auto; overflow: hidden; } .profil-champ { flex: 1 1 auto; } .profil-champ input { width: 100%; max-width: 96px; } }
-@media (max-width: 380px) { .hub-haut .logo { font-size: 25px; } .hub-haut { gap: 6px; } } /* petits téléphones : le pseudo garde sa place */ /* le pseudo rétrécit plutôt que de dépasser à droite */
+/* Téléphone droit : le logo seul, sans le mot MASANO (comme l'appli), pour laisser au pseudo toute sa place. */
+@media (max-width: 440px) { .hub-haut .logo > span { display: none; } }
+@media (max-width: 420px) { .bourse-txt small, .profil-champ small { display: none; } .profil-champ input { width: 96px; max-width: 100%; } .hub-haut .logo { font-size: 30px; } .hub-haut { gap: 8px; } .profil, .profil-champ { min-width: 0; } .profil { flex: 1 1 auto; overflow: hidden; padding-right: 10px; gap: 6px; } .profil .avatar { width: 34px; height: 34px; font-size: 20px; } .profil-champ { flex: 1 1 auto; } .profil-champ input { width: 100%; max-width: none; } }
+@media (max-width: 380px) { .hub-haut .logo { font-size: 27px; } .hub-haut { gap: 6px; } } /* petits téléphones : le pseudo garde sa place */ /* le pseudo rétrécit plutôt que de dépasser à droite */
 .modes { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: center; }
 .mode { position: relative; border: 0; border-radius: 14px; padding: 10px 8px; min-height: 0; aspect-ratio: 5 / 7; display: grid; justify-items: center; align-content: center; gap: 6px; text-align: center; color: #fff; font: inherit;
   background: radial-gradient(ellipse at 50% 30%, var(--table-2), var(--table) 80%); border: 1.5px solid rgba(226,176,74,.6); box-shadow: inset 0 0 0 4px var(--table), inset 0 0 0 5px rgba(226,176,74,.22), 0 8px 18px rgba(0,0,0,.45); transition: transform .12s ease, box-shadow .12s ease; }
@@ -3006,7 +3026,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     montrerEcran('ecranAccueil');
     setTimeout(verifierRemiseAFlot, 1500);
     $('info').textContent = '';
-    $('pseudo').value = nettoyerPseudo(stock.lire('kopo-pseudo') || '');
+    $('pseudo').value = nettoyerPseudo(stock.lire('kopo-pseudo') || ''); ajusterPseudoAccueil();
     figerPseudo();
     afficherEnLigne();
     const h = location.hash.slice(1).toUpperCase();
@@ -3586,29 +3606,42 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       else if (m.elimine === id) d.append(el('span', 'pastille ko', 'éliminé'));
       else if (id === m.joueurCourant && v.chrono && !m.pause) { const c = el('div', 'chrono chrono-siege'); c.append(el('span')); d.append(c); }
       if (!joueur.connecte && !joueur.robot) {
-        d.append(el('span', 'pastille ko', 'déconnecté'));
+        // « déconnecté » et « Remplacer » sur une seule ligne, à la hauteur d'une pastille : le siège ne s'étire pas.
+        const etat = el('div', 'etat');
+        etat.append(el('span', 'pastille ko', 'déconnecté'));
         if (v.hote === v.moi && v.restants.includes(id)) {
-          const b = avecIco(el('button', 'btn mini'), 'robots', 'Remplacer');
-          b.onclick = () => envoyer({ type: 'remplacerParRobot', cible: id });
-          d.append(b);
+          const b = avecIco(el('button', 'btn-remplacer'), 'robots', 'Remplacer');
+          b.setAttribute('aria-label', 'Remplacer par un robot');
+          b.onclick = (e) => { e.stopPropagation(); envoyer({ type: 'remplacerParRobot', cible: id }); };
+          etat.append(b);
         }
+        d.append(etat);
       } else if (joueur.remplace) d.append(el('span', 'pastille neutre', 'remplacé'));
       else if (joueur.absent && m.enJeu.includes(id)) d.append(el('span', 'pastille ko', 'absent · 5 s'));
       box.append(d);
     });
     placerSieges();
-    initialesSieges(box);
+    ajusterNoms(box);
   }
-  // Pseudo qui ne tient pas dans son siège (téléphone étroit, couronne, micro) : on montre son initiale, le pseudo entier reste en infobulle.
-  function initialesSieges(box) {
-    for (const n of box.querySelectorAll('.siege .nom')) {
-      const t = n.lastChild;
-      if (!t || t.nodeType !== 3 || n.scrollWidth <= n.clientWidth + 1 || n.clientWidth > 40) continue;
-      const nom = t.textContent.trim(); n.title = nom; n.setAttribute('aria-label', nom);
-      t.textContent = (n.firstChild === t ? '' : ' ') + initiale(nom);
-      if (n.scrollWidth > n.clientWidth + 1 && n.firstChild !== t) { n.firstChild.remove(); t.textContent = initiale(nom); } // toujours trop serré : l'initiale seule (le siège s'éclaire quand il parle)
+  // Pseudo d'un siège toujours entier et sur une ligne : s'il ne tient pas, la police rétrécit (jusqu'à 70 %) ;
+  // encore trop long (cas extrême), la fin s'efface en fondu. Jamais de « … » ni d'initiale seule. Comme l'appli (NomAjuste).
+  function ajusterNoms(box, sel = '.siege .nom') {
+    for (const n of box.querySelectorAll(sel)) {
+      n.style.fontSize = ''; n.classList.remove('fondu');
+      const base = parseFloat(getComputedStyle(n).fontSize) || 14;
+      n.style.setProperty('--taille-nom', base + 'px');
+      if (n.scrollWidth <= n.clientWidth + 1) continue;
+      n.title = n.textContent.trim();
+      let t = base;
+      for (let i = 0; i < 4 && n.scrollWidth > n.clientWidth + 1; i++) { // l'icône (micro, robot) ne rétrécit pas : on s'en approche en 2 ou 3 essais
+        t = Math.max(base * 0.7, Math.floor(t * n.clientWidth / n.scrollWidth * 4) / 4);
+        n.style.fontSize = t + 'px';
+        if (t <= base * 0.7) break;
+      }
+      if (n.scrollWidth > n.clientWidth + 1) n.classList.add('fondu');
     }
   }
+  addEventListener('resize', () => { const b = $('sieges'); if (b && b.children.length) ajusterNoms(b); });
 
   function afficherPartie(v) {
     lancerChrono(); // redessin direct (carte choisie…) : le chrono se remet à jour à la prochaine image
@@ -3654,6 +3687,7 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       d.append(g, el('span', 'legende', (p.joueur === v.moi ? 'Toi' : nom(v, p.joueur)) + (p.compte ? '' : ' · sort')));
       poses.append(d);
     });
+    ajusterNoms(poses, '.pose .legende'); // sous les cartes aussi, le pseudo reste entier
 
     // Consigne
     const cons = $('consigne'); cons.replaceChildren();
@@ -9210,7 +9244,23 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
     proposerInstallation();
   }
   $('btnBourse').onclick = () => fenetrePieces(null);
-  function majAvatar() { const p = $('pseudo').value.trim(); $('avatarLettre').textContent = p ? p[0].toUpperCase() : '?'; }
+  function majAvatar() { const p = $('pseudo').value.trim(); $('avatarLettre').textContent = p ? p[0].toUpperCase() : '?'; ajusterPseudoAccueil(); }
+  // Pseudo de l'accueil toujours entier : la police rétrécit pour qu'il tienne (jusqu'à 62 %), comme à table.
+  function ajusterPseudoAccueil() {
+    const i = $('pseudo'); if (!i) return;
+    const mesure = ajusterPseudoAccueil.ctx || (ajusterPseudoAccueil.ctx = document.createElement('canvas').getContext('2d'));
+    i.style.fontSize = ''; i.classList.remove('fondu');
+    const place = i.clientWidth; if (!place || !i.value) return;
+    const cs = getComputedStyle(i), base = parseFloat(cs.fontSize) || 16;
+    mesure.font = `${cs.fontWeight} ${base}px ${cs.fontFamily}`;
+    const large = mesure.measureText(i.value).width + 1;
+    if (large <= place) return;
+    const r = place / large, plancher = 0.62;
+    i.style.fontSize = Math.max(base * plancher, Math.floor(base * r * 4) / 4) + 'px';
+    if (r < plancher) i.classList.add('fondu');
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => ajusterPseudoAccueil()).observe($('pseudo')); // accueil affiché, téléphone tourné
+  document.fonts && document.fonts.ready.then(ajusterPseudoAccueil);
   $('pseudo').addEventListener('input', () => { const v = nettoyerPseudo($('pseudo').value, true); if (v !== $('pseudo').value) $('pseudo').value = v; majAvatar(); });
   $('profil').addEventListener('click', (e) => { if ($('pseudo').readOnly) { e.preventDefault(); ouvrirProfil(); } });
   $('btnInconnus').onclick = async () => { if (!lirePseudo() || await exigerGoogle()) return; dessinerSalles(); afficherEnLigne(); $('voileSalles').hidden = false; };
