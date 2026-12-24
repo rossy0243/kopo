@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Masano · test du réseau</title>
+<style>
+  body { font: 15px/1.4 -apple-system, system-ui, sans-serif; background: #10233a; color: #eef; margin: 0; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; color: #e2b04a; }
+  p { margin: 4px 0 12px; color: #b9c4d6; }
+  button { font: inherit; font-weight: 600; background: #e2b04a; color: #10233a; border: 0; border-radius: 10px; padding: 12px 18px; width: 100%; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+  td { padding: 6px 4px; border-bottom: 1px solid #24405f; vertical-align: top; }
+  td.r { white-space: nowrap; font-weight: 700; }
+  .ok { color: #6ee7a0; } .ko { color: #ff8a80; } .att { color: #b9c4d6; }
+  #code { margin-top: 14px; padding: 10px; background: #0b1a2c; border-radius: 8px; font: 13px ui-monospace, monospace; word-break: break-all; }
+</style>
+</head>
+<body>
+<h1>Test du réseau Masano</h1>
+<p>Touche le bouton, attends la fin (une minute au plus), puis fais une capture d'écran de toute la page.</p>
+<button id="go">Lancer le test</button>
+<table id="t"></table>
+<div id="code" hidden></div>
+<script>
+// Page de diagnostic (Airtel RDC, 22/12) : quelles requêtes vers le serveur du jeu passent sur ce réseau ?
+// Requêtes « simples » (sans requête OPTIONS préalable) contre requêtes qui en demandent une (en-tête
+// Authorization, JSON), WebSocket, lien HTTP. Rien n'est modifié sur le compte.
+'use strict';
+const SERVEUR = 'https://serveur.masano.online', ANCIEN = 'https://kopo-serveur.onrender.com';
+const compte = (() => { try { const c = JSON.parse(localStorage.getItem('kopo-compte-serveur') || 'null'); return c && c.jeton ? c : null; } catch (e) { return null; } })();
+const essais = [
+  ['A', 'GET simple (/sante)', () => req('/sante')],
+  ['Z', 'Ancienne adresse onrender.com (/sante)', () => req('/sante', {}, ANCIEN)],
+  ['B', 'GET simple (/api/en-ligne)', () => req('/api/en-ligne')],
+  ['C', 'GET avec compte (/api/moi)', () => compte ? req('/api/moi', { headers: { authorization: 'Bearer ' + compte.jeton } }) : Promise.resolve('pas de compte sur ce téléphone')],
+  ['D', 'POST texte simple (/lien/fermer)', () => req('/lien/fermer', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{"id":"test"}' })],
+  ['E', 'POST JSON (/lien/fermer)', () => req('/lien/fermer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"id":"test"}' })],
+  ['F', 'POST JSON place (/matchmake)', () => req('/matchmake/join/salle-test', { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: '{}' })],
+  ['G', 'POST texte place (/matchmake)', () => req('/matchmake/join/salle-test', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' })],
+  ['H', 'GET avec compte, 2e fois', () => compte ? req('/api/moi', { headers: { authorization: 'Bearer ' + compte.jeton } }) : Promise.resolve('pas de compte')],
+  ['I', 'WebSocket', () => ws()],
+];
+function req(chemin, opts = {}, base = SERVEUR) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 15000);
+  return fetch(base + chemin, Object.assign({ cache: 'no-store', signal: ctrl.signal }, opts))
+    .then((r) => 'HTTP ' + r.status)
+    .catch((e) => { throw new Error(e.name === 'AbortError' ? 'rien après 15 s' : (e.message || String(e))); })
+    .finally(() => clearTimeout(t));
+}
+function ws() {
+  return new Promise((ok, ko) => {
+    let s; const t = setTimeout(() => { try { s.close(); } catch (e) {} ko(new Error('rien après 12 s')); }, 12000);
+    try { s = new WebSocket(SERVEUR.replace(/^http/, 'ws') + '/sonde/sonde?sessionId=sonde'); } catch (e) { clearTimeout(t); return ko(e); }
+    s.onopen = () => { clearTimeout(t); s.close(); ok('ouverte'); };
+    s.onerror = () => { clearTimeout(t); ko(new Error('erreur')); };
+  });
+}
+document.getElementById('go').onclick = async () => {
+  const b = document.getElementById('go'); b.disabled = true; b.textContent = 'Test en cours…';
+  const t = document.getElementById('t'); t.innerHTML = '';
+  let code = '';
+  for (const [lettre, nom, f] of essais) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${lettre}. ${nom}</td><td class="r att">…</td>`;
+    t.appendChild(tr);
+    const debut = performance.now();
+    let ok, texte;
+    try { texte = await f(); ok = !/^pas de compte/.test(texte); } catch (e) { ok = false; texte = e.message; }
+    const ms = Math.round(performance.now() - debut);
+    const td = tr.lastChild; td.className = 'r ' + (ok ? 'ok' : 'ko'); td.textContent = `${ok ? '✓' : '✗'} ${texte} · ${ms} ms`;
+    code += lettre + (ok ? '1' : '0');
+  }
+  const c = document.getElementById('code'); c.hidden = false;
+  c.textContent = `${code} · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)} · ${new Date().toISOString().slice(0, 16)}`;
+  b.disabled = false; b.textContent = 'Relancer le test';
+};
+</script>
+</body>
+</html>

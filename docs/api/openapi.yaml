@@ -24,7 +24,7 @@ info:
     **Identifiants.** Comptes `c_…`, parties `p_…`, Bandes `b_…`. Un joueur se désigne aussi par `pseudo#numéro` (ex. `Kevin#1290`).
     Les dates sont en ISO 8601 (UTC). Le fuseau du jeu (fin de journée, Match du jour, nuit sans notification) est celui de Kinshasa (UTC+1).
 servers:
-  - url: https://kopo-serveur.onrender.com/api/v1
+  - url: https://serveur.masano.online/api/v1
     description: Production (Render)
   - url: http://localhost:2567/api/v1
     description: Local (cd server && npm start)
@@ -1253,7 +1253,16 @@ paths:
     get:
       tags: [Salles]
       summary: Joueurs connectés et salles publiques ouvertes
+      description: >-
+        joueurs = joueurs assis à une table + joueurs qui regardent l'accueil (lu avec moi dans les 20 dernières secondes),
+        chacun compté une seule fois.
       security: [{}]
+      parameters:
+        - name: moi
+          in: query
+          required: false
+          description: Id du compte (ou de l'appareil sans compte) qui lit le compteur depuis l'accueil.
+          schema: { type: string, pattern: '^[\w-]{4,64}$' }
       responses:
         '200':
           description: En ligne

@@ -8,10 +8,15 @@ import 'package:http/http.dart' as http;
 import '../commun/stock.dart';
 
 class Api {
-  static const serveurParDefaut = 'https://kopo-serveur.onrender.com';
+  /// Adresse à nous (23/12) : Airtel RDC bloque toutes les adresses *.onrender.com. Même serveur Render, autre nom.
+  static const serveurParDefaut = 'https://serveur.masano.online';
   /// Pour essayer un autre serveur : flutter run --dart-define=SERVEUR=http://10.0.2.2:2567
   static const serveur = String.fromEnvironment('SERVEUR', defaultValue: serveurParDefaut);
-  static const version = '1.0.0';
+  /// Version de l'appli (pubspec.yaml), lue au démarrage (main.dart) : c'est elle qu'envoie X-Masano-Client et que le
+  /// serveur compare à versionMin pour demander une mise à jour. À augmenter dans pubspec.yaml à chaque version publiée.
+  static String version = '1.0.0';
+  /// Numéro de construction (--build-number des workflows), montré dans Paramètres pour savoir quelle version a le joueur.
+  static String build = '';
   /// Version du Google Play Store : flutter build appbundle --dart-define=STORE=play (workflow apk.yml).
   /// Google exige sa propre facturation pour les pièces et Kopo+ (le paiement externe n'ouvre pas en RDC avant 2027) :
   /// cette version n'affiche ni prix en francs ni mobile money, les pièces se gagnent en jouant. L'APK du site n'est pas concerné.

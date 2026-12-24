@@ -12,6 +12,7 @@ import 'dart:typed_data';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'api.dart';
+import 'canal.dart';
 import 'msgpack.dart';
 
 class Protocole {
@@ -31,7 +32,9 @@ class ErreurSalle implements Exception {
   /// Où ça a lâché, pour le diagnostic : 'http' (réservation de la place), 'websocket' (ouverture), 'refus' (le serveur
   /// a fermé avant d'asseoir le joueur, par exemple place expirée sur un réseau lent).
   final String? etape;
-  ErreurSalle(this.code, this.message, {this.coupure = false, this.etape});
+  /// Message brut du serveur quand il n'est pas montré tel quel (place expirée…) : pour le diagnostic seulement.
+  final String? brut;
+  ErreurSalle(this.code, this.message, {this.coupure = false, this.etape, this.brut});
   @override
   String toString() => message;
 }
@@ -124,7 +127,7 @@ class Salle {
   final String nom;
   final String roomId;
   final String sessionId;
-  final WebSocketChannel _ws;
+  final Canal _ws;
   final _messages = StreamController<MessageSalle>.broadcast();
   final _fermee = Completer<int>();
   StreamSubscription? _abonnement;
@@ -139,20 +142,16 @@ class Salle {
   bool get estFermee => _fermee.isCompleted;
 
   static Future<Salle> _connecter(Uri url, String nom, String roomId, String sessionId) async {
-    final ws = WebSocketChannel.connect(url);
+    // WebSocket, ou lien HTTP si le réseau la coupe (Airtel RDC) : voir canal.dart.
+    final Canal ws;
+    try {
+      ws = await Canal.ouvrir(url);
+    } catch (_) {
+      throw ErreurSalle(0, messageCoupure, coupure: true, etape: 'websocket');
+    }
     final salle = Salle._(nom, roomId, sessionId, ws);
     final entree = Completer<Salle>();
-    salle._abonnement = ws.stream.listen((donnees) {
-      final Uint8List o;
-      if (donnees is Uint8List) {
-        o = donnees;
-      } else if (donnees is List<int>) {
-        o = Uint8List.fromList(donnees);
-      } else if (donnees is ByteBuffer) {
-        o = donnees.asUint8List();
-      } else {
-        return;
-      }
+    salle._abonnement = ws.stream.listen((o) {
       if (o.isEmpty) return;
       switch (o[0]) {
         case Protocole.joinRoom:
@@ -160,14 +159,14 @@ class Salle {
           final n = o[p++];
           final jeton = utf8.decode(o.sublist(p, p + n));
           salle.jetonReconnexion = '$roomId:$jeton';
-          ws.sink.add(Uint8List.fromList([Protocole.joinRoom]));
+          ws.envoyer(Uint8List.fromList([Protocole.joinRoom]));
           if (!entree.isCompleted) entree.complete(salle);
         case Protocole.error:
           final d = MsgPackDecodeur(o, 1);
           final code = (d.lire() as num?)?.toInt() ?? 0;
           final message = (d.fini ? '' : d.lire())?.toString() ?? '';
           // Code < 4000 (place expirée, salle disparue) : pas un refus du jeu, ça vaut la peine de réessayer.
-          if (!entree.isCompleted) entree.completeError(code < 4000 ? ErreurSalle(code, messageCoupure, coupure: true, etape: 'refus') : ErreurSalle(code, message));
+          if (!entree.isCompleted) entree.completeError(code < 4000 ? ErreurSalle(code, messageCoupure, coupure: true, etape: 'refus', brut: message) : ErreurSalle(code, message));
         case Protocole.roomData:
           final d = MsgPackDecodeur(o, 1);
           final type = d.lire().toString();
@@ -183,7 +182,7 @@ class Salle {
       salle._messages.close();
     }, onError: (_) {}, cancelOnError: false);
     return entree.future.timeout(const Duration(seconds: 30), onTimeout: () {
-      try { ws.sink.close(); } catch (_) {}
+      try { ws.fermer(); } catch (_) {}
       throw ErreurSalle(0, 'La salle ne répond pas. Réessaie.', coupure: true, etape: 'websocket');
     });
   }
@@ -194,22 +193,22 @@ class Salle {
     e.texte(type);
     final tete = e.octets;
     final corps = valeur == null ? Uint8List(0) : msgpackEncoder(valeur);
-    try { _ws.sink.add(Uint8List.fromList([Protocole.roomData, ...tete, ...corps])); } catch (_) {}
+    try { _ws.envoyer(Uint8List.fromList([Protocole.roomData, ...tete, ...corps])); } catch (_) {}
   }
 
   /// Quitter volontairement (un abandon si la partie est commencée).
   Future<int> quitter() async {
     if (!_fermee.isCompleted) {
-      try { _ws.sink.add(Uint8List.fromList([Protocole.leaveRoom])); } catch (_) {}
+      try { _ws.envoyer(Uint8List.fromList([Protocole.leaveRoom])); } catch (_) {}
     }
     return fermee.timeout(const Duration(seconds: 4), onTimeout: () async {
-      try { await _ws.sink.close(1000); } catch (_) {}
+      try { await _ws.fermer(1000); } catch (_) {}
       return 1000;
     });
   }
 
   void abandonner() {
-    try { _ws.sink.close(1000); } catch (_) {}
+    try { _ws.fermer(1000); } catch (_) {}
     _abonnement?.cancel();
   }
 }

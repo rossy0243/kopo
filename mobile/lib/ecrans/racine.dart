@@ -65,9 +65,11 @@ class _RacineState extends State<Racine> {
     return Builder(
       builder: (context) {
         final enJeu = app.ecran == 'partie' || app.ecran == 'salon';
+        // Retour Android : ferme la fenêtre ouverte, demande « Quitter ? » en partie ; sur l'accueil, quitte l'appli.
+        final quitteAppli = app.fenetre == null && !app.annonceOuverte && const ['accueil', 'bienvenue', 'splash'].contains(app.ecran);
         return PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (pop, _) => _retour(),
+          canPop: quitteAppli,
+          onPopInvokedWithResult: (pop, _) { if (!pop) _retour(); },
           child: Scaffold(
             backgroundColor: K.table,
             resizeToAvoidBottomInset: true,
@@ -294,8 +296,8 @@ class _BienvenueState extends State<Bienvenue> {
       Text('MASANO', style: K.titre(math.min(92, math.min(w * .18, h * .14))).copyWith(letterSpacing: 10)),
       Text('KOPO · INTER (8) · ENTRE AMIS', style: K.texte(12, couleur: K.muted).copyWith(letterSpacing: 3)),
     ]);
-    final choix = SizedBox(
-      width: 340,
+    final choix = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 340),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (google != null) ...[
           BoutonGoogle(onTap: () => connecterGoogle(google)),
@@ -319,6 +321,8 @@ class _BienvenueState extends State<Bienvenue> {
               style: K.texte(17, poids: FontWeight.w700),
               onChanged: (t) { final v = App.nettoyerPseudo(t, true); if (v != t) _pseudo.value = TextEditingValue(text: v, selection: TextSelection.collapsed(offset: v.length)); },
               onSubmitted: (_) => _invite(),
+              // Clavier ouvert : on fait défiler jusqu'à « Jouer en invité », pas seulement jusqu'au champ.
+              scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
               decoration: InputDecoration(isDense: true, border: InputBorder.none, counterText: '', hintText: 'Ex. As_de_Pique', hintStyle: K.texte(16, couleur: K.muted)),
             ),
           ]),
@@ -334,7 +338,8 @@ class _BienvenueState extends State<Bienvenue> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: paysage
-              ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [haut, SizedBox(width: math.min(72, w * .06)), choix])
+              // Couché : le titre rétrécit et le formulaire prend la place qui reste (petit téléphone, texte agrandi).
+              ? Row(mainAxisAlignment: MainAxisAlignment.center, children: [Flexible(flex: 4, child: FittedBox(fit: BoxFit.scaleDown, child: haut)), SizedBox(width: math.min(72, w * .06)), Flexible(flex: 5, child: choix)])
               : Column(mainAxisSize: MainAxisSize.min, children: [haut, const Ecart(28), choix]),
         ),
       ),

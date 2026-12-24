@@ -13,6 +13,7 @@ import '../etat.dart';
 import '../reseau/api.dart';
 import 'cahier.dart';
 import 'communes.dart';
+import 'conseils.dart';
 import 'social.dart' show hotePeutPasser, choisirNouvelHote, avatarAmi, toastAjoutAmi, ouvrirAmis, messageErreur;
 
 // ---------------------------------------------------------------- chat
@@ -110,7 +111,7 @@ Widget _zoneStickers(VoidCallback rafraichir) {
         }),
     ]),
     const Ecart(6),
-    Muet(actif ? 'Les stickers grisés arrivent bientôt en boutique.' : 'Les stickers animés arrivent bientôt.', taille: 12, align: TextAlign.center),
+    Muet(!actif ? 'Les stickers animés arrivent bientôt.' : app.stickers?['vente'] == true ? "Les stickers grisés s'achètent avec tes pièces dans la boutique." : 'Les stickers grisés arrivent bientôt en boutique.', taille: 12, align: TextAlign.center),
   ]);
 }
 
@@ -177,6 +178,12 @@ void poserInter(List<Map> coups) {
 }
 
 // ---------------------------------------------------------------- fin de manche
+/// Bilan : « Qualifié ! Envoie : » et les stickers du moment (conseils en partie), ou rien.
+Widget? _ligneBilan(Vue v, String? cle) {
+  final ids = cle == null ? null : app.conseils.bilan(v, cle);
+  return ids == null ? null : LigneStickersBilan(v, cle!, ids, key: ValueKey('st-$cle'));
+}
+
 void afficherFinManche(Vue v0) {
   // Inter (8), mode Cahier : fin de donne (points de chacun), sauf si le cahier complet est ouvert par-dessus.
   if (cahierDe(v0) != null) {
@@ -197,6 +204,7 @@ void afficherFinManche(Vue v0) {
       Text(m['elimine'] == v['moi'] ? 'Tu es éliminé. Tu peux continuer à regarder la partie.' : '${app.nomDe(v, m['elimine'])} est éliminé.', style: K.texte(16)),
       const Ecart(10),
       _DeuxColonnes(lignes, deux: q.length >= 4),
+      ?_ligneBilan(v, m['elimine'] == v['moi'] ? 'elimine' : suivants == 2 && (v['restants'] as List).contains(v['moi']) ? 'finale' : q.any((x) => x['joueur'] == v['moi']) ? 'qualifie' : null),
       if (v['suite'] != null) ...[
         const Ecart(10),
         _Decompte((s) => Text.rich(TextSpan(style: K.texte(15), children: [
@@ -353,6 +361,7 @@ class _Recap extends StatelessWidget {
           ]),
         ),
       ]),
+      if (place > 0) ?_ligneBilan(v, gagne ? 'gagne' : 'perdu'),
       if (r != null) ..._progres(r, e),
       ..._extras(),
     ];

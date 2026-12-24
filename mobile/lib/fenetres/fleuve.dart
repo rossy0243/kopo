@@ -121,7 +121,7 @@ void _course(String cle) {
               Text('★ ${lignes[i]['etoiles']}', style: K.texte(15, couleur: _or, poids: FontWeight.w700)),
             ]),
           ),
-        if (_n(c['amis']) == 0) const Muet('Ajoute des amis (Paramètres → Mes amis) pour faire la course avec eux.', align: TextAlign.center)
+        if (_n(c['amis']) == 0) const Muet("Ajoute des amis (bouton Amis de l'accueil) pour faire la course avec eux.", align: TextAlign.center)
         else if (lignes.length < 2) const Muet("Aucun de tes amis n'a encore gagné d'étoile cette semaine : il faut au moins un rival pour gagner.", align: TextAlign.center),
         Muet('Fin dans ${_n(c['finMs']) >= 2 * 86400000 ? '${_n(c['finMs']) ~/ 86400000} jours' : dureeLisible(_n(c['finMs']))}.', align: TextAlign.center),
         const Ecart(12),
@@ -1032,7 +1032,8 @@ Future<void> resultatFleuve(Map r) async {
         ],
         const Ecart(12),
         if (suivante != null) ...[Btn.principal('Étape $suivante', large: true, onTap: () => ouvrirEtapeFleuve(cle, suivante)), const Ecart(8)],
-        if (reste > 0 && (!reussi || et < 3)) ...[
+        // Déjà 3 étoiles (d'un essai d'avant) : rien à gagner en rejouant.
+        if (reste > 0 && (!reussi || math.max(et, _n(r['etoilesAvant'])) < 3)) ...[
           reussi ? Btn("Rejouer pour plus d'étoiles", large: true, onTap: () => ouvrirEtapeFleuve(cle, _n(r['numero']))) : Btn.principal('Réessayer', large: true, onTap: () => ouvrirEtapeFleuve(cle, _n(r['numero']))),
           const Ecart(8),
         ],

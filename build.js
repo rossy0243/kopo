@@ -5,7 +5,14 @@ const ici = (p) => path.join(__dirname, p);
 const lire = (p) => fs.readFileSync(ici(p), 'utf8').replace(/<\/script/gi, '<\\/script');
 let html = fs.readFileSync(ici('src/source.html'), 'utf8');
 const rempl = {
-  COLYSEUS: lire('vendor/colyseus.min.js').replace(/\/\/# sourceMappingURL=.*$/m, ''),
+  // Colyseus prend KopoSocket (src/lien-http.js) à la place de la WebSocket : bascule en HTTP si le réseau la coupe.
+  COLYSEUS: (() => {
+    const c = lire('vendor/colyseus.min.js').replace(/\/\/# sourceMappingURL=.*$/m, '');
+    const avant = 'const Jt=globalThis.WebSocket||Cs;';
+    if (!c.includes(avant)) throw new Error('colyseus.min.js a changé : brancher KopoSocket ailleurs (voir src/lien-http.js)');
+    return c.replace(avant, 'const Jt=globalThis.KopoSocket||globalThis.WebSocket||Cs;');
+  })(),
+  LIEN_HTTP: lire('src/lien-http.js'),
   QRCODE: lire('vendor/qrcode.js'),
   MOTEUR: lire('moteur/kopo-moteur.js'),
   SALLE: lire('src/kopo-salle.js'),

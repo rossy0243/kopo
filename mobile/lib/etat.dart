@@ -16,7 +16,9 @@ import 'commun/sons.dart';
 import 'commun/stickers.dart';
 import 'commun/stock.dart';
 import 'commun/vocal.dart';
+import 'fenetres/conseils.dart';
 import 'reseau/api.dart';
+import 'reseau/canal.dart';
 import 'reseau/salle.dart';
 
 typedef Vue = Map<String, dynamic>;
@@ -53,7 +55,7 @@ class App extends ChangeNotifier {
 
   static const lettresCode = 'ABCDEFGHJKMNPQRSTUVWXYZ';
   static const reactions = ['👏', '😂', '😮', '🔥', '😡', '👍', '😭', '🙏', 'Bien joué !', 'Bravo !', 'Joli coup !', 'Belle carte !', 'Bien vu !', 'Trop fort !', 'Merci !', 'Désolé !', 'Oups !', 'Aïe !', 'Pas de chance !', 'Je ramasse…', 'Je t’ai eu !', 'Katapss !', 'Vite !', 'Prends ton temps', 'À toi !', 'Encore une !', 'Bonne chance !', 'Bonne partie !', 'GG !', 'Revanche ?', 'On en refait une ?', 'Je reviens', 'Salut tout le monde !', 'À la prochaine !'];
-  static const prefsDefaut = {'vibrations': true, 'animations': 'normales', 'tri': 'couleur', 'confirmerToutPoser': false, 'quatreCouleurs': false, 'sonAutresCoupe': false, 'effetsSonores': true, 'musique': true};
+  static const prefsDefaut = {'vibrations': true, 'animations': 'normales', 'tri': 'couleur', 'confirmerToutPoser': false, 'quatreCouleurs': false, 'sonAutresCoupe': false, 'effetsSonores': true, 'musique': true, 'conseils': true};
   static const niveauxRobots = ['faciles', 'normaux', 'forts'];
   static const nomsNiveauxRobots = {'faciles': 'Facile', 'normaux': 'Normal', 'forts': 'Fort'};
   static const delaisKopo = [0, 3, 5, 10, 15], delaisInter = [0, 5, 10, 15, 20];
@@ -184,6 +186,10 @@ class App extends ChangeNotifier {
   /// Tests et captures d'écran : le micro s'affiche sans salle sur le serveur.
   bool microEssai = false;
   /// Le micro a un sens à cette table : partie sur le serveur, avec au moins un autre humain.
+  /// Partie en ligne (salle du serveur), pas contre les robots sur le téléphone.
+  bool get enSalle => _salle != null;
+  /// Conseils en partie : stickers et micro proposés après un moment fort (fenetres/conseils.dart).
+  late final conseils = Conseils();
   bool get microDispo => (_salle != null || microEssai) && vue != null && (vue!['joueurs'] as List).cast<Map>().any((j) => j['id'] != vue!['moi'] && j['robot'] != true);
   /// Abonné Kopo+ (couronne dorée) : d'après la table si on y est, sinon d'après le compte.
   bool get kopoPlus => compte?['kopoPlus'] == true;
@@ -452,6 +458,7 @@ class App extends ChangeNotifier {
 
   // Tables à mise
   Map? get tablesMise => config?['tables'] is Map ? config!['tables'] as Map : null;
+  int get miseJoueursMin => ((config?['miseJoueursMin'] as num?) ?? 3).toInt();
   int seuilMise(String n) => (((tablesMise?[n] as num?) ?? 0) * ((config?['deblocage'] as num?) ?? 10)).toInt();
   String? get miseActive {
     final t = tablesMise, n = Stock.lire('kopo-mise');
@@ -605,7 +612,9 @@ class App extends ChangeNotifier {
     // Pendant une partie, personne ne voit ce compteur : pas d'appel au serveur ni d'écran reconstruit toutes les 8 s.
     if (ecran == 'partie' || ecran == 'connexion') return;
     try {
-      final j = await Api.appel('/en-ligne', sansJeton: true, delai: const Duration(seconds: 20));
+      // ?moi= : ce joueur regarde l'accueil, il compte « en ligne » (son id de compte, comme à table, pour ne compter qu'une fois).
+      final moi = compte?['id'] ?? idAccueil;
+      final j = await Api.appel('/en-ligne?moi=${Uri.encodeQueryComponent('$moi')}', sansJeton: true, delai: const Duration(seconds: 20));
       final n = (j['joueurs'] as num?)?.toInt() ?? 0;
       final salles = ((j['sallesOuvertes'] as List?) ?? []).map((e) => (e as Map).cast<String, dynamic>()).where((x) => tailles.contains(x['taille'])).toList();
       final change = n != joueursEnLigne || jsonEncode(salles) != jsonEncode(sallesOuvertes);
@@ -613,6 +622,15 @@ class App extends ChangeNotifier {
       sallesOuvertes = salles;
       if (change) maj(); // rien de neuf : on ne reconstruit pas l'écran
     } catch (_) {}
+  }
+  /// Id de cet appareil pour le compteur « en ligne », tant qu'il n'a pas de compte.
+  String get idAccueil {
+    final v = Stock.lire('kopo-id');
+    if (v is String && v.length >= 4) return v;
+    final r = math.Random.secure();
+    final id = List.generate(16, (_) => 'abcdefghijklmnopqrstuvwxyz0123456789'[r.nextInt(36)]).join();
+    Stock.ecrire('kopo-id', id);
+    return id;
   }
   int get nbEnLigne => math.max(1, joueursEnLigne);
   List<Map<String, dynamic>> ouvertes(int taille) => sallesOuvertes
@@ -878,8 +896,12 @@ class App extends ChangeNotifier {
   Future<String> _diagnosticConnexion(ErreurSalle e, {required int essais, required int duree, required String salle}) async {
     final etape = e.etape ?? 'websocket';
     final sonde = etape == 'http' ? null : await _serveur.sondeWebSocket();
-    final ref = etape == 'http' ? 'H' : etape == 'refus' ? 'R' : sonde == 'ok' ? 'W1' : 'W0';
-    Api.post('/connexion-ratee', {'etape': etape, 'sonde': sonde, 'code': e.code, 'essais': essais, 'duree': duree, 'salle': salle}).catchError((_) => null);
+    // Détail après la lettre (chemin, code, début du message du serveur) : une capture d'écran du joueur suffit à comprendre.
+    final lien = Canal.dernierParHttp ? 'http' : 'ws';
+    final m = e.brut ?? (e.message == messageCoupure ? '' : e.message);
+    final brut = m.length > 40 ? m.substring(0, 40) : m;
+    final ref = '${etape == 'http' ? 'H' : etape == 'refus' ? 'R' : sonde == 'ok' ? 'W1' : 'W0'} · $lien ${e.code}${brut.isEmpty ? '' : ' · $brut'}';
+    Api.post('/connexion-ratee', {'etape': etape, 'sonde': sonde, 'lien': lien, 'code': e.code, 'message': m, 'essais': essais, 'duree': duree, 'salle': salle}).catchError((_) => null);
     if (etape == 'http') return 'Connexion au serveur interrompue. Vérifie ton réseau et réessaie. (réf. $ref)';
     if (sonde == 'bloquee') return 'Ton réseau ou ton téléphone bloque les parties en direct. Essaie en Wi-Fi ou coupe le VPN, puis réessaie. (réf. $ref)';
     return "La table n'a pas répondu à temps (réseau lent). Réessaie dans un instant. (réf. $ref)";
@@ -954,7 +976,7 @@ class App extends ChangeNotifier {
             if (d['fin'] == true) {
               // On laisse d'abord la jauge montrer la dernière étoile gagnée (ou l'objectif raté).
               _depart = true;
-              final attente = DateTime.now().difference(_effetQuand).inMilliseconds < 1500 ? 1700 : 0;
+              final attente = d['parti'] != true && DateTime.now().difference(_effetQuand).inMilliseconds < 1500 ? 1700 : 0;
               Timer(Duration(milliseconds: attente), () {
                 quitter();
                 Timer(const Duration(milliseconds: 250), () { if (d['erreur'] != null) { toast(d['erreur'].toString(), Niv.echec); } else { resultatFleuveUi?.call(d); } });
@@ -1014,6 +1036,20 @@ class App extends ChangeNotifier {
   void envoyer(Map<String, dynamic> msg) => _salle?.envoyer(msg['type'] as String, msg);
   void action(Map<String, dynamic> a) => envoyer({'type': 'action', 'action': a});
 
+  /// Quitter une étape du Fleuve : le serveur la clôt et renvoie l'écran de fin (étape abandonnée, pagaie perdue).
+  /// Sans réponse au bout de 3 secondes, on part quand même.
+  void abandonnerEtape() {
+    final s = _salle;
+    if (s == null) { quitter(); return; }
+    envoyer({'type': 'abandonner'});
+    Timer(const Duration(seconds: 3), () {
+      if (_salle != s || _depart) return;
+      quitter();
+      toast('Étape abandonnée : une pagaie perdue.', Niv.alerte);
+      Timer(const Duration(milliseconds: 800), () => majCartesCompetition());
+    });
+  }
+
   void quitter([bool versAccueil = true]) {
     arreterSuiteAuto();
     final s = _salle;
@@ -1024,6 +1060,7 @@ class App extends ChangeNotifier {
     _abonnements.clear();
     if (s != null) { s.quitter().catchError((_) => 1000); }
     vocal.arreter();
+    conseils.quitter();
     objectifFleuve = null;
     etapeFleuve = directFleuve = null;
     effetFleuve = null;
@@ -1052,6 +1089,7 @@ class App extends ChangeNotifier {
     if (v['etat'] != 'finPartie') { arreterSuiteAuto(); derniersAdversaires = null; } // nouvelle partie : la liste de la précédente ne vaut plus
     if (v['etat'] == 'salon') {
       if (robotsAComposer) { _composerRobots(v); }
+      try { conseils.apres(A, v); } catch (_) {}
       if (!chatOuvert && fenetreType != 'annonce-micro') fenetre = null; // l'annonce du micro reste quand un joueur arrive
       ecran = 'salon';
       if (amiAInviter != null) _inviterAmiAuSalon(v);
@@ -1063,6 +1101,7 @@ class App extends ChangeNotifier {
     ecran = 'partie';
     try { v['jeu'] == 'inter8' ? _animerInter(A, v) : _animer(A, v); } catch (_) {}
     try { v['jeu'] == 'inter8' ? _sonnerInter(A, v) : _sonner(A, v); } catch (_) {}
+    try { conseils.apres(A, v); } catch (_) {}
     final monTour = m != null && m['joueurCourant'] == v['moi'] && m['pause'] == null;
     if (monTour && !etaitMonTour) { vibrer(120); Sons.jouer('tour'); }
     etaitMonTour = monTour;
@@ -1268,6 +1307,7 @@ class App extends ChangeNotifier {
   void envoyerSticker(String id) => envoyer({'type': 'sticker', 'sticker': id});
   void _resteSticker(Map d) {
     final id = d['sticker']?.toString(), n = (d['restants'] as num?)?.toInt() ?? 0;
+    if (id != null) conseils.stickerEnvoye();
     if (id == null || stickers == null) return;
     final soldes = Map<String, dynamic>.from((stickers!['soldes'] as Map?) ?? const {});
     if (n > 0) { soldes[id] = n; } else { soldes.remove(id); toast('Plus d\'utilisations pour « ${nomSticker(id)} » : il se reverrouille.', Niv.alerte); }

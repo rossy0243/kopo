@@ -716,9 +716,26 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual(enLigne.find((x) => x.id === ancien.roomId).mise, null);
     await assert.rejects(client.joinById(a.roomId, { jeton: pauvre.jeton, code: 'ABCD' }), /sans code/);
     await assert.rejects(client.create('kopo-mise', { jeton: riche.jeton, publique: true, taille: 4, mise: 'platine' }));
+    // À 2, le gagnant ne ferait que récupérer sa mise : pas de table à mise de 2 (Kopo et Inter).
+    await assert.rejects(client.joinOrCreate('kopo-mise', { jeton: riche.jeton, publique: true, taille: 2, mise: 'bronze' }), /3 joueurs au moins/);
+    await assert.rejects(client.joinOrCreate('inter8-mise', { jeton: riche.jeton, publique: true, taille: 2, mise: 'bronze' }), /3 joueurs au moins/);
     const cfg = (await api('/api/config')).json;
-    assert.deepStrictEqual([cfg.tables.bronze, cfg.deblocage, cfg.pot.maison, cfg.remiseAFlot], [50, 10, 15, 20]);
+    assert.deepStrictEqual([cfg.tables.bronze, cfg.deblocage, cfg.miseJoueursMin, cfg.pot.maison, cfg.remiseAFlot], [50, 10, 3, 15, 20]);
     await a.leave(); await ancien.leave();
+  });
+  await test('compteur en ligne : joueurs à table + joueurs sur l\'accueil, chacun une seule fois', async () => {
+    const client = new Client(URL_.replace('http', 'ws'));
+    const base0 = (await api('/api/en-ligne')).json.joueurs;
+    const x = await invite('CompteurA');
+    const r = await client.joinOrCreate('kopo', { jeton: x.jeton, publique: true, taille: 4 });
+    r.onMessage('vue', () => {}); r.onMessage('erreur', () => {});
+    await attendre(100);
+    assert.strictEqual((await api('/api/en-ligne')).json.joueurs, base0 + 1, 'le joueur à table');
+    assert.strictEqual((await api('/api/en-ligne?moi=' + x.compte.id)).json.joueurs, base0 + 1, 'à table et sur l\'accueil : une seule fois');
+    assert.strictEqual((await api('/api/en-ligne?moi=appareil-sans-compte')).json.joueurs, base0 + 2, 'un visiteur de l\'accueil compte');
+    assert.strictEqual((await api('/api/en-ligne?moi=appareil-sans-compte')).json.joueurs, base0 + 2, 'relire ne le compte pas deux fois');
+    assert.strictEqual((await api('/api/en-ligne?moi=' + encodeURIComponent('<b>'))).json.joueurs, base0 + 2, 'id invalide ignoré');
+    await r.leave();
   });
 
   console.log('Ligue classée et saisons');
@@ -1975,6 +1992,96 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
       assert.strictEqual((await api('/api/v1/salles/' + fin.code)).statut, 404, 'une salle d\'entraînement ne se rejoint pas par son code');
     } finally { SalleKopo.services.googleObligatoire = false; if (salle) await salle.leave().catch(() => {}); }
   });
+  await test('lien HTTP (réseau qui coupe les WebSockets) : partie jouée jusqu\'au bout, bascule seule', async () => {
+    // Colyseus du site : la « WebSocket » est KopoSocket (src/lien-http.js), comme dans la page.
+    const { KopoSocket } = require('../../src/lien-http.js');
+    const vraie = globalThis.WebSocket;
+    for (const k of Object.keys(require.cache)) if (k.includes(`${require('path').sep}colyseus.js${require('path').sep}`)) delete require.cache[k];
+    KopoSocket.Natif = vraie;
+    globalThis.WebSocket = KopoSocket;
+    const { Client: ClientSite } = require('colyseus.js');
+    globalThis.WebSocket = vraie;
+    for (const k of Object.keys(require.cache)) if (k.includes(`${require('path').sep}colyseus.js${require('path').sep}`)) delete require.cache[k];
+    const { liens } = require('../src/transport-http');
+    const x = await invite('Airtel' + Date.now() % 1000);
+    let salle;
+    try {
+      // 1. Réseau qui coupe la WebSocket : elle se ferme avant de s'ouvrir, KopoSocket passe par HTTP sans erreur.
+      KopoSocket.Natif = class { constructor() { setTimeout(() => this.onclose && this.onclose({ code: 1006 }), 20); } close() {} };
+      const client = new ClientSite(URL_.replace('http', 'ws'));
+      salle = await client.create('entrainement', { jeton: x.jeton, robots: 1, rapide: true });
+      assert.strictEqual(KopoSocket.dernierParHttp, true, 'bascule sur le lien HTTP');
+      assert.ok(liens.size >= 1);
+      let premiere = null, fin = null;
+      salle.onMessage('erreur', () => {}); salle.onMessage('solde', () => {}); salle.onMessage('adversaires', () => {});
+      salle.onMessage('vue', (v) => {
+        premiere = premiere || v;
+        if (v.etat === 'finPartie') fin = fin || v;
+        const a = v.manche && v.manche.actions[0];
+        if (v.etat === 'manche' && a) setTimeout(() => salle.send('action', { action: a }), 5);
+      });
+      for (let t = 0; t < 80 && !premiere; t++) await attendre(25);
+      assert.ok(premiere, 'la vue arrive par le lien HTTP');
+      salle.send('lancer');
+      for (let t = 0; t < 600 && !fin; t++) await attendre(50);
+      assert.ok(fin, 'la partie se termine (messages dans les deux sens)');
+      const code = await salle.leave();
+      salle = null;
+      assert.ok(code >= 1000, 'départ propre');
+      await attendre(100);
+      assert.strictEqual([...liens.values()].filter((l) => l.readyState === 1).length, 0, 'lien fermé au départ');
+      // 2. Le choix est gardé : la suivante part tout de suite par HTTP (sans attendre la WebSocket).
+      KopoSocket.Natif = class { constructor() { throw new Error('ne doit pas être appelée'); } };
+      KopoSocket.forcerHttp = true;
+      salle = await client.create('entrainement', { jeton: x.jeton, robots: 1 });
+      let vue = null; salle.onMessage('vue', (v) => { vue = v; }); salle.onMessage('solde', () => {});
+      for (let t = 0; t < 80 && !vue; t++) await attendre(25);
+      assert.ok(vue);
+      await salle.leave(); salle = null;
+    } finally { KopoSocket.forcerHttp = false; KopoSocket.Natif = null; if (salle) await salle.leave().catch(() => {}); }
+    // 3. Place inconnue : le lien rend l'erreur de Colyseus puis se ferme (comme une WebSocket refusée).
+    const o = (await api('/lien/ouvrir', { methode: 'POST', corps: { url: '/abc/inconnue?sessionId=xyz' } })).json;
+    await attendre(50);
+    const r = (await api('/lien/recevoir', { methode: 'POST', corps: { id: o.id, apres: 0 } })).json;
+    assert.strictEqual(r.messages.length, 1);
+    assert.strictEqual(Buffer.from(r.messages[0][1], 'base64')[0], 11, 'message ERROR de Colyseus');
+    assert.strictEqual(r.messages.length && r.ferme, null, 'fermeture lue après confirmation du message');
+    const r2 = (await api('/lien/recevoir', { methode: 'POST', corps: { id: o.id, apres: r.messages[0][0] } })).json;
+    assert.deepStrictEqual(r2, { messages: [], ferme: 4002 });
+    // Le serveur note lui-même le refus au Journal (« Connexions ratées »), avec la raison et l'état de la place.
+    const notes = (await srv.base.query("SELECT details FROM journal_admin WHERE action = 'connexion:refus' ORDER BY id DESC")).rows;
+    assert.ok(notes.length >= 1);
+    assert.strictEqual(notes[0].details.lien, 'http');
+    assert.strictEqual(notes[0].details.place, 'salle introuvable');
+    assert.match(notes[0].details.message, /seat reservation expired/);
+    assert.strictEqual((await api('/lien/recevoir', { methode: 'POST', corps: { id: 'inconnu', apres: 0 } })).json.ferme, 1006);
+    assert.strictEqual((await api('/lien/ouvrir', { methode: 'POST', corps: { url: 'http://pirate/x' } })).statut, 400);
+    // 4. WebSocket « fantôme » (Airtel, 22/12) : elle arrive au serveur et consomme la place, mais rien ne revient au
+    // téléphone. Le lien HTTP avec la même place reprend ce client au lieu d'être refusé (réf. R).
+    const y = await invite('Fantome' + Date.now() % 1000);
+    const resa = (await api('/matchmake/create/entrainement', { methode: 'POST', corps: { jeton: y.jeton, robots: 1 } })).json;
+    const chemin = `/${resa.room.processId}/${resa.room.roomId}?sessionId=${resa.sessionId}`;
+    const fantome = new WebSocket(URL_.replace(/^http/, 'ws') + chemin); // ne confirme jamais son entrée
+    await new Promise((ok) => { fantome.onmessage = ok; setTimeout(ok, 3000); });
+    const o2 = (await api('/lien/ouvrir', { methode: 'POST', corps: { url: chemin } })).json;
+    let r3 = (await api('/lien/recevoir', { methode: 'POST', corps: { id: o2.id, apres: 0 } })).json;
+    assert.strictEqual(Buffer.from(r3.messages[0][1], 'base64')[0], 10, 'JOIN_ROOM renvoyé par le lien (place reprise)');
+    await api('/lien/envoyer', { methode: 'POST', corps: { id: o2.id, depuis: 1, messages: [Buffer.from([10]).toString('base64')] } });
+    let vueRecue = false;
+    for (let i = 0; i < 5 && !vueRecue; i++) {
+      r3 = (await api('/lien/recevoir', { methode: 'POST', corps: { id: o2.id, apres: r3.messages.length ? r3.messages[r3.messages.length - 1][0] : 0 } })).json;
+      vueRecue = r3.messages.some(([, b]) => Buffer.from(b, 'base64')[0] === 13);
+    }
+    assert.ok(vueRecue, 'la vue de la table arrive par le lien');
+    await attendre(100);
+    assert.notStrictEqual(fantome.readyState, WebSocket.OPEN, 'la WebSocket fantôme est fermée');
+    // Un joueur vraiment entré (il a confirmé) n'est jamais repris par un autre lien avec son sessionId.
+    const o3 = (await api('/lien/ouvrir', { methode: 'POST', corps: { url: chemin } })).json;
+    await attendre(50);
+    const r4 = (await api('/lien/recevoir', { methode: 'POST', corps: { id: o3.id, apres: 0 } })).json;
+    assert.strictEqual(Buffer.from(r4.messages[0][1], 'base64')[0], 11, 'refusé : le joueur a déjà confirmé');
+    await api('/lien/fermer', { methode: 'POST', corps: { id: o2.id, code: 1000 } });
+  });
   await test('entraînement : pause et reprise (robots et chrono arrêtés)', async () => {
     const x = await invite('PauseSolo');
     const client = new Client(URL_.replace('http', 'ws'));
@@ -2666,6 +2773,9 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual((await api('/admin/api/fleuve/congo/biefs/1/publier', { methode: 'POST', jeton: adminJeton })).statut, 200);
     const m = await api('/admin/api/fleuve/congo/etapes/3/modifier', { methode: 'POST', jeton: adminJeton, corps: { d: 2 } });
     assert.deepStrictEqual([m.statut, m.json.d, m.json.publie], [200, 2, true]);
+    // Étape publiée : les nouveaux seuils ne montent jamais.
+    assert.ok(m.json.seuils.deux <= etapes[2].seuils.deux && m.json.seuils.trois <= etapes[2].seuils.trois, 'seuils jamais relevés');
+    assert.ok(m.json.seuils.deux >= 1 && m.json.seuils.trois >= m.json.seuils.deux, 'seuils dans l\'ordre');
     assert.ok((await api('/admin/api/journal', { jeton: adminJeton })).json.some((x) => x.action === 'fleuve:publier'));
   });
   await test('Fleuve : les seuils d\'étoiles d\'avant sont recalculés une fois, jamais relevés', async () => {
@@ -2803,6 +2913,18 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     await attendre(300);
     const apres = (await api('/api/fleuve', { jeton: gF.jeton })).json;
     assert.strictEqual(apres.pagaies.restantes, avant.pagaies.restantes - 1);
+    // « Quitter » annoncé : l'écran de fin (étape abandonnée, pagaie perdue) arrive avant de partir.
+    const s2 = await new Client(URL_.replace('http', 'ws')).create('fleuve', { jeton: gF.jeton, fleuve: 'congo', numero: n });
+    let fin2 = null;
+    s2.onMessage('vue', () => {}); s2.onMessage('erreur', () => {}); s2.onMessage('fleuve', (m) => { if (m.fin) fin2 = m; });
+    await attendre(150);
+    s2.send('abandonner', {});
+    for (let t = 0; t < 40 && !fin2; t++) await attendre(50);
+    assert.ok(fin2, 'écran de fin reçu');
+    assert.deepStrictEqual([fin2.reussi, fin2.parti, fin2.etoiles, fin2.pagaies.restantes], [false, true, 0, avant.pagaies.restantes - 2]);
+    await s2.leave(true);
+    await attendre(200);
+    assert.strictEqual((await api('/api/fleuve', { jeton: gF.jeton })).json.pagaies.restantes, avant.pagaies.restantes - 2, 'une seule pagaie perdue en partant après');
     await srv.base.query('UPDATE fleuve_pagaies SET perdues = 5 WHERE compte_id = $1', [gF.compte.id]);
     await assert.rejects(new Client(URL_.replace('http', 'ws')).create('fleuve', { jeton: gF.jeton, fleuve: 'congo', numero: n }), /repose/);
     await srv.base.query('DELETE FROM fleuve_pagaies WHERE compte_id = $1', [gF.compte.id]);

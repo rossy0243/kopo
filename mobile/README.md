@@ -2,7 +2,7 @@
 
 L'appli Android / iOS de Masano : Kopo et Inter (8), entre amis, en ligne, contre les robots, avec la ligue,
 le match du jour, la bande, les missions, la boutique, les amis et les notifications. Elle reprend le site
-(`src/source.html`) écran par écran et parle au même serveur (`https://kopo-serveur.onrender.com`, API `/api/v1`).
+(`src/source.html`) écran par écran et parle au même serveur (`https://serveur.masano.online`, API `/api/v1`).
 
 ## Lancer l'appli
 
