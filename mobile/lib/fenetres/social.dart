@@ -269,6 +269,7 @@ class _AmisState extends State<_Amis> {
   Map<String, dynamic>? d;
   String? erreur;
   bool ajout = false;
+  final _ajoutsEnCours = <Object?>{}; // Récents : « Ajouter » grisé pendant la demande (un double toucher n'en envoie pas deux)
   @override
   void initState() { super.initState(); _dessiner(); }
 
@@ -347,14 +348,15 @@ class _AmisState extends State<_Amis> {
             ),
             if (j['ami'] == true) Text('✓ Ami', style: K.texte(13, couleur: K.good, poids: FontWeight.w700))
             else if (j['envoyee'] == true) const Muet('Demande envoyée', taille: 12)
-            else Btn.principal(j['recue'] == true ? 'Accepter' : 'Ajouter', marge: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), onTap: () async {
+            else Btn.principal(j['recue'] == true ? 'Accepter' : 'Ajouter', marge: const EdgeInsets.symmetric(horizontal: 12, vertical: 7), onTap: _ajoutsEnCours.contains(j['id']) ? null : () async {
+              setState(() => _ajoutsEnCours.add(j['id']));
               try {
                 final r = await Api.post('/amis', {'cible': j['id']});
                 toastAjoutAmi(r, j['pseudo'] as String?);
                 for (final x in recents!) { for (final y in (x['joueurs'] as List).cast<Map>()) { if (y['id'] == j['id']) { if (r is Map && r['etat'] == 'ami') { y['ami'] = true; } else { y['envoyee'] = true; } } } }
                 if (r is Map && r['etat'] == 'ami' && j['recue'] == true) { app.demandesAmi = math.max(0, app.demandesAmi - 1); app.maj(); }
-                setState(() {});
               } catch (e) { app.toast(messageErreur(e), Niv.echec); }
+              if (mounted) setState(() => _ajoutsEnCours.remove(j['id']));
             }),
           ]));
         }

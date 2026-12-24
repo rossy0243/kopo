@@ -317,6 +317,14 @@ test("Joueur trop lent (ou hors ligne) en suite : il pioche, et le chrono repart
   assert.strictEqual(S.vue(s, 'p1').chrono.resteMs, 5000);
   assert.ok(S.vue(s, 'p1').manche.journal.some((t) => t.includes('Temps écoulé pour Ami2')));
 });
+test("Temps écoulé avec un Katapss en main : le Katapss est annoncé pour lui, il ne ramasse pas", () => {
+  const { s, avancer } = salleChrono();
+  s.manche.katapss.push('p1'); // p1 ouvre et peut encore annoncer
+  avancer(5000);
+  assert.ok(S.tic(s));
+  assert.ok(s.manche.qualifies.some((q) => q.joueur === 'p1' && q.raison === 'Katapss'));
+  assert.ok(S.vue(s, 'p2').manche.journal.some((t) => t.includes('son Katapss est annoncé pour lui')));
+});
 test("Jouer à temps relance le chrono pour le joueur suivant", () => {
   const { s, avancer } = salleChrono();
   avancer(3000);

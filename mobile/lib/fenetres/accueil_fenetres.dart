@@ -288,7 +288,9 @@ void montrerRegles() {
         titre('Sortir plus vite'),
         li('•', ['Il ne te reste que des cartes de la couleur du tour (ou une seule couleur quand tu ouvres) ? Touche ', ['Tout poser'], " : tu les poses toutes d'un coup et tu es qualifié."]),
         li('•', ['Les cartes avec lesquelles on sort ne comptent pas : personne ne peut les ramasser.']),
+        li('•', ['Tu dois relancer mais il ne te reste que la couleur interdite ? Tu ', ['poses tout'], ' et tu es qualifié. Le joueur suivant relance, dans la couleur de son choix.']),
         li('•', [['Katapss'], ' : tu reçois 4 cartes de la même couleur, ou ta plus forte carte est un 4 ? Annonce-le avant de jouer ou de ramasser : qualifié tout de suite. En duel et en finale, seules les 4 cartes de la même couleur comptent : une main dont la plus forte carte est un 4 est montrée à tous et on redistribue.']),
+        li('•', ['Si ', ['tous'], " les joueurs de la manche ont un Katapss, le dernier à l'annoncer est éliminé."]),
         const Ecart(6),
         const Muet("36 cartes, du 2 au 10 dans les 4 couleurs. Le 10 est la plus forte. On tourne dans le sens des aiguilles d'une montre.", taille: 12),
         const Ecart(14),
@@ -338,11 +340,30 @@ void montrerReglesInter() {
         li([['Simple'], ' : 1 paquet avec jokers (54 cartes), de 2 à 8 joueurs.']),
         li([['Délire'], ' : 2 paquets (108 cartes).']),
         li(['En option, dans les deux styles, le ', ['J retour'], ' : chaque valet posé inverse le sens du jeu (sans effet à 2 joueurs).']),
+        titre('Le Cahier'),
+        li(["En salon privé ou contre les robots, tu peux jouer au ", ['Cahier'], " : la donne s'arrête dès qu'un joueur sort. Il marque 0, les autres comptent les cartes qui leur restent."]),
+        li([texteBaremeCahier()]),
         const Ecart(6),
         const Muet("La carte de départ n'est jamais un 8. Si c'est un 2, un 10, un As, un joker (ou un valet avec le J retour), son effet s'applique au premier joueur. On tourne dans le sens des aiguilles d'une montre.", taille: 12),
         const Ecart(14),
         Btn.principal("C'est compris", large: true, onTap: app.fermerFenetre),
       ]), 'regles');
+}
+
+/// Barème du Cahier en une phrase (celui de Pilotage, /api/config « cahier », sinon celui de départ), comme le site.
+String texteBaremeCahier() {
+  const depart = {'X': 50, '8': 25, 'A': 1, '10': 10, 'R': 10, 'D': 10, 'V': 10};
+  final c = app.config?['cahier'];
+  int b(String v) {
+    final x = c is Map ? c[v] : null;
+    return x is int && x >= 0 ? x : depart[v] ?? int.parse(v);
+  }
+  String pts(String v) => '${b(v)} point${b(v) > 1 ? 's' : ''}';
+  final fig = ['10', 'V', 'D', 'R'].every((v) => b(v) == b('10')) ? '10 et figures : ${pts('10')}' : '10 : ${pts('10')}, J : ${pts('V')}, Q : ${pts('D')}, K : ${pts('R')}';
+  const petites = ['2', '3', '4', '5', '6', '7', '9'];
+  final chiffres = petites.every((v) => b(v) == int.parse(v)) ? 'les autres cartes, leur chiffre' : petites.map((v) => '$v : ${pts(v)}').join(', ');
+  final t = app.totauxCahier;
+  return "Joker : ${pts('X')}, 8 : ${pts('8')}, As : ${pts('A')}, $fig, $chiffres. Éliminé à ${t[0]} ou ${t[1]} points (au choix de l'hôte) : le dernier qui reste gagne.";
 }
 
 // ---------------------------------------------------------------- Partager

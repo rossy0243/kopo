@@ -762,7 +762,7 @@ class _CentreTable extends StatelessWidget {
         })));
       }
       c.add(const TextSpan(text: 'À toi !', style: TextStyle(color: K.brass)));
-      if (inter && !actions.any((a) => a['type'] == 'jouer')) c.add(TextSpan(text: m['aPioche'] == true ? ' Tu ne peux pas jouer la carte piochée : passe.' : ' Aucune carte ne va : pioche.'));
+      if (inter && !actions.any((a) => a['type'] == 'jouer')) c.add(TextSpan(text: m['aPioche'] == true ? ' Tu ne peux pas jouer la carte piochée : passe.' : m['piochable'] == 0 ? ' Plus rien à piocher : passe ton tour.' : ' Aucune carte ne va : pioche.'));
     }
     return c;
   }
@@ -1088,26 +1088,31 @@ class _Bas {
     final toutPoser = actions.any((a) => a['type'] == 'toutPoser');
     final n = main.length;
     final s = n > 1 ? 's' : '';
-    if (actions.any((a) => a['type'] == 'katapss')) ronds.add(_Rond('KATAPSS !', () => app.action({'type': 'katapss'})));
-    titre = 'Ta main ($n carte$s)${jouables.isNotEmpty ? ' · touche une carte' : ''}';
+    // Coup envoyé : tout reste grisé jusqu'à la vue suivante (un double toucher n'envoie rien de plus).
+    final occupe = app.actionEnCours;
+    void poser() => app.action({'type': 'toutPoser'});
+    void demanderToutPoser() => app.prefs['confirmerToutPoser'] == true ? demanderConfirmation('Tu poses tes $n carte$s et tu sors de la manche.', poser, titre: 'Tout poser ?', oui: 'Oui, tout poser') : poser();
+    // Dernière carte, sans autre coup que « Tout poser » : la carte se touche aussi (elle n'est pas grisée).
+    final derniere = toutPoser && n == 1 && jouables.isEmpty;
+    if (actions.any((a) => a['type'] == 'katapss')) ronds.add(_Rond('KATAPSS !', occupe ? null : () => app.action({'type': 'katapss'})));
+    titre = 'Ta main ($n carte$s)${jouables.isNotEmpty || derniere ? ' · touche une carte' : ''}';
     cartes = KopoCartes.trier(main, app.prefs['tri'] as String? ?? 'couleur');
-    etat = (c) => jouables.contains(c) ? (c == choisie ? _EtatCarte.choisie : _EtatCarte.jouable) : monTour ? _EtatCarte.grisee : _EtatCarte.normale;
+    etat = (c) => jouables.contains(c) ? (c == choisie ? _EtatCarte.choisie : _EtatCarte.jouable) : derniere ? _EtatCarte.jouable : monTour ? _EtatCarte.grisee : _EtatCarte.normale;
     onTap = (c) {
+      if (occupe) return;
+      if (derniere) { demanderToutPoser(); return; }
       if (!jouables.contains(c)) return;
       if (app.carteChoisie == c) { app.carteChoisie = null; app.action({'type': 'jouer', 'carte': c}); }
       else { app.carteChoisie = c; }
       app.maj();
     };
-    if (choisie != null) _boutons.add(Btn.principal('Jouer le ${KopoCartes.afficher(choisie)}', large: true, onTap: () { app.carteChoisie = null; app.action({'type': 'jouer', 'carte': choisie}); }));
+    if (choisie != null) _boutons.add(Btn.principal('Jouer le ${KopoCartes.afficher(choisie)}', large: true, onTap: occupe ? null : () { app.carteChoisie = null; app.action({'type': 'jouer', 'carte': choisie}); }));
     if (toutPoser) {
-      _boutons.add(Btn('Tout poser ($n carte$s) et sortir', style: jouables.isEmpty ? StyleBtn.principal : StyleBtn.normal, large: true, onTap: () {
-        void poser() => app.action({'type': 'toutPoser'});
-        app.prefs['confirmerToutPoser'] == true ? demanderConfirmation('Tu poses tes $n carte$s et tu sors de la manche.', poser, titre: 'Tout poser ?', oui: 'Oui, tout poser') : poser();
-      }));
+      _boutons.add(Btn(n == 1 ? 'Poser ta dernière carte et sortir' : 'Tout poser ($n cartes) et sortir', style: jouables.isEmpty ? StyleBtn.principal : StyleBtn.normal, large: true, onTap: occupe ? null : demanderToutPoser));
     }
     if (actions.any((a) => a['type'] == 'ramasser') && forte != null) {
       final bluff = jouables.isNotEmpty || toutPoser;
-      _boutons.add(Btn('Ramasser le ${KopoCartes.afficher(forte)}${bluff ? ' (bluff)' : ''}', style: bluff ? StyleBtn.normal : StyleBtn.principal, large: true, onTap: () => app.action({'type': 'ramasser'})));
+      _boutons.add(Btn('Ramasser le ${KopoCartes.afficher(forte)}${bluff ? ' (bluff)' : ''}', style: bluff ? StyleBtn.normal : StyleBtn.principal, large: true, onTap: occupe ? null : () => app.action({'type': 'ramasser'})));
     }
   }
 
@@ -1123,11 +1128,13 @@ class _Bas {
     final encore = choix.isEmpty ? <String>[] : main.where((c) => !choix.contains(c) && ajoutable(choix, c)).toList();
     final n = main.length;
     void changer(List<String> l) { app.choixInter = l; app.maj(); }
+    // Coup envoyé : tout reste grisé jusqu'à la vue suivante (un double toucher n'envoie rien de plus).
+    final occupe = app.actionEnCours;
 
     // J'annonce et Contester : possibles à tout moment, même hors de son tour.
-    if (actions.any((a) => a['type'] == 'annoncer')) ronds.add(_Rond("J'ANNONCE !", () => app.action({'type': 'annoncer'})));
+    if (actions.any((a) => a['type'] == 'annoncer')) ronds.add(_Rond("J'ANNONCE !", occupe ? null : () => app.action({'type': 'annoncer'})));
     for (final a in actions.where((a) => a['type'] == 'contester')) {
-      ronds.add(_Rond('CONTESTER ${app.nomDe(v, a['cible']).toUpperCase()}', () => app.action({'type': 'contester', 'cible': a['cible']}), contester: true));
+      ronds.add(_Rond('CONTESTER ${app.nomDe(v, a['cible']).toUpperCase()}', occupe ? null : () => app.action({'type': 'contester', 'cible': a['cible']}), contester: true));
     }
     // Les 3 premières secondes sont pour lui : il peut encore toucher « J'annonce ».
     if (jeJoue) {
@@ -1141,6 +1148,7 @@ class _Bas {
         ? _EtatCarte.choisie
         : (ajoutable(choix, c) || (choix.isNotEmpty && ajoutable(const [], c))) ? _EtatCarte.jouable : monTour ? _EtatCarte.grisee : _EtatCarte.normale;
     onTap = (c) {
+      if (occupe) return;
       final k = choix.indexOf(c);
       if (k >= 0) {
         if (choix.length == 1 && choisis.isNotEmpty && encore.isEmpty) { poserInter(choisis); return; }
@@ -1157,7 +1165,7 @@ class _Bas {
     }
     if (choisis.isNotEmpty) {
       final val = InterCartes.valeur(choix[0]);
-      _boutons.add(Btn.principal(choix.length == 1 ? 'Poser le ${InterCartes.afficher(choix[0])}' : 'Poser ${choix.length} cartes (${InterCartes.nomValeur(val)})', large: true, onTap: () => poserInter(choisis)));
+      _boutons.add(Btn.principal(choix.length == 1 ? 'Poser le ${InterCartes.afficher(choix[0])}' : 'Poser ${choix.length} cartes (${InterCartes.nomValeur(val)})', large: true, onTap: occupe ? null : () => poserInter(choisis)));
       _boutons.add(Btn('Reprendre ${choix.length > 1 ? 'les cartes' : 'la carte'}', large: true, onTap: () => changer([])));
       if (choix.length > 1 && val != '8' && val != 'X') {
         final nbCouleurs = {for (final a in choisis) InterCartes.couleur(((a['cartes'] as List).last) as String)}.length;
@@ -1169,9 +1177,9 @@ class _Bas {
     // Bluff : on peut piocher même avec une carte jouable, pour se donner une chance.
     if (actions.any((a) => a['type'] == 'piocher')) {
       _boutons.add(Btn(m['piochable'] == 0 ? 'Plus de cartes : passer mon tour' : coups.isNotEmpty ? 'Piocher une carte (bluff)' : 'Piocher une carte',
-          style: coups.isEmpty ? StyleBtn.principal : StyleBtn.normal, large: true, onTap: () => app.action({'type': 'piocher'})));
+          style: coups.isEmpty ? StyleBtn.principal : StyleBtn.normal, large: true, onTap: occupe ? null : () => app.action({'type': 'piocher'})));
     }
-    if (actions.any((a) => a['type'] == 'passer')) _boutons.add(Btn('Passer', style: coups.isEmpty ? StyleBtn.principal : StyleBtn.normal, large: true, onTap: () { app.choixInter = []; app.action({'type': 'passer'}); }));
+    if (actions.any((a) => a['type'] == 'passer')) _boutons.add(Btn('Passer', style: coups.isEmpty ? StyleBtn.principal : StyleBtn.normal, large: true, onTap: occupe ? null : () { app.choixInter = []; app.action({'type': 'passer'}); }));
   }
 
   /// Ta main (cartes placées comme sur le site : une rangée, ou plusieurs qui se chevauchent).

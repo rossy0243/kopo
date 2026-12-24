@@ -2275,14 +2275,14 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     const adm = (await api('/admin/api/abonnements', { jeton: adminJeton })).json;
     const ligne = adm.activations.find((l) => l.compte === g.compte.id);
     assert.strictEqual(ligne.formule, 'essai'); assert.strictEqual(ligne.francs, 0); assert.ok(adm.essais30j >= 1);
-    // La veille de la fin : une notification avec les prix, une seule fois.
+    // La veille de la fin : une notification sans prix (elle arrive aussi dans les applis des stores), une seule fois.
     await srv.base.query("UPDATE comptes SET kopo_plus_jusqu = now() + interval '20 hours' WHERE id = $1", [g.compte.id]);
     const notes = [];
     const notifier = async (id, type, texte) => { notes.push({ id, texte }); };
     await srv.abonnement.rappels(notifier);
     await srv.abonnement.rappels(notifier);
     const mien = notes.filter((n) => n.id === g.compte.id);
-    assert.strictEqual(mien.length, 1); assert.match(mien[0].texte, /essai Kopo\+ se termine demain.*2 500 FC/);
+    assert.strictEqual(mien.length, 1); assert.match(mien[0].texte, /essai Kopo\+ se termine demain/); assert.doesNotMatch(mien[0].texte, /FC/);
     // Après l'essai : plus abonné, et pas de deuxième essai.
     await srv.base.query("UPDATE comptes SET kopo_plus_jusqu = now() - interval '1 hour' WHERE id = $1", [g.compte.id]);
     assert.strictEqual((await api('/api/v1/abonnement/essai', { methode: 'POST', jeton: g.jeton })).statut, 409);

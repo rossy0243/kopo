@@ -134,7 +134,7 @@ const _offreParDefaut = {
     {'id': 'mois', 'nom': '1 mois', 'francs': 2500, 'jours': 30, 'note': null},
     {'id': 'an', 'nom': '1 an', 'francs': 25000, 'jours': 365, 'note': '2 mois offerts'},
   ],
-  'avantages': ['Parle et entends les autres abonnés de ta table', 'Couronne dorée à côté de ton pseudo', 'Voie Kopo+ du parcours de saison (apparences en plus)'],
+  'avantages': ['Parle et entends les autres abonnés de ta table', 'Couronne dorée à côté de ton pseudo'],
 };
 
 /// Ouvre la fenêtre Kopo+ : l'offre reçue de la salle (non-abonné qui touche le micro), sinon celle du serveur.

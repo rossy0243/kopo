@@ -740,6 +740,8 @@ class App extends ChangeNotifier {
     final d = (a['donnees'] as Map?) ?? const {};
     final texte = a['texte'].toString();
     switch (a['type']) {
+      case 'cadeau' when d['abonnement'] == 'rappel': // fin de Kopo+ demain : un rappel, pas un cadeau
+        toast(texte, Niv.alerte);
       case 'cadeau':
         final n = ((d['stickers'] as List?) ?? const []).map((e) => e.toString()).where(Stickers.connu).length;
         stickers = null; // relu à la prochaine ouverture du chat
@@ -935,6 +937,7 @@ class App extends ChangeNotifier {
             if (me != null && me['plus'] != true) Timer(const Duration(milliseconds: 1200), annoncerMicro);
           }
         case 'erreur':
+          if (actionEnCours) { _finAction(); maj(); }
           toast(d.toString(), Niv.echec);
         case 'solde':
           if (d is Map) soldeServeur(d['solde']);
@@ -1034,7 +1037,21 @@ class App extends ChangeNotifier {
   void Function(Map r)? resultatFleuveUi;
 
   void envoyer(Map<String, dynamic> msg) => _salle?.envoyer(msg['type'] as String, msg);
-  void action(Map<String, dynamic> a) => envoyer({'type': 'action', 'action': a});
+  /// Coup envoyé, en attente de la vue suivante : les boutons de jeu restent grisés (comme le site, b.disabled = true),
+  /// pour qu'un double toucher n'envoie pas deux fois le coup. Levé par la vue suivante, une erreur, ou au bout de 4 s.
+  bool actionEnCours = false;
+  Timer? _minuteurAction;
+  void _finAction() { _minuteurAction?.cancel(); _minuteurAction = null; actionEnCours = false; }
+  void action(Map<String, dynamic> a) => envoyerUneFois({'type': 'action', 'action': a});
+  /// Envoie un message de jeu (coup, revanche) une seule fois jusqu'à la vue suivante.
+  void envoyerUneFois(Map<String, dynamic> msg) {
+    if (actionEnCours) return;
+    actionEnCours = true;
+    _minuteurAction?.cancel();
+    _minuteurAction = Timer(const Duration(seconds: 4), () { if (actionEnCours) { _finAction(); maj(); } });
+    envoyer(msg);
+    maj();
+  }
 
   /// Quitter une étape du Fleuve : le serveur la clôt et renvoie l'écran de fin (étape abandonnée, pagaie perdue).
   /// Sans réponse au bout de 3 secondes, on part quand même.
@@ -1080,6 +1097,7 @@ class App extends ChangeNotifier {
   void Function(Vue v)? finMancheUi, finPartieUi;
 
   void afficher(Vue v) {
+    _finAction();
     final A = vue;
     vueAvant = A;
     vue = v;

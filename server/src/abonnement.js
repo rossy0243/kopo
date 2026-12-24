@@ -1,4 +1,4 @@
-// Abonnement Kopo+ (18/11) : le micro en salle, la couronne dorée et la voie Kopo+ du parcours de saison.
+// Abonnement Kopo+ (18/11) : le micro en salle et la couronne dorée (la voie Kopo+ du parcours de saison a disparu avec le Fleuve, le 23/11).
 // Prix en francs congolais seulement : 2 500 FC le mois, 25 000 FC l'année (2 mois offerts).
 // Même logique que les bouquets de pièces (bouquets.js) : le serveur fixe les prix, le paiement mobile money n'est pas
 // encore branché, et l'admin active l'abonnement à la main depuis le tableau de bord (paiement reçu), avec une référence.
@@ -17,7 +17,6 @@ const FORMULES = [
 const AVANTAGES = [
   'Parle et entends les autres abonnés de ta table',
   'Couronne dorée à côté de ton pseudo',
-  'Voie Kopo+ du parcours de saison (apparences en plus)',
 ];
 const ESSAI_JOURS = 7; // essai de bienvenue (19/11) : une fois par compte Google, lancé par le joueur
 const CADEAU_JOURS_MAX = 366; // Kopo+ offert par l'admin, en une fois
@@ -112,8 +111,10 @@ function creerAbonnement(base_, env = process.env) {
         RETURNING id, kopo_plus_jusqu, kopo_plus_essai`)).rows;
       for (const c of l) {
         const essai = c.kopo_plus_essai && new Date(c.kopo_plus_jusqu) - new Date(c.kopo_plus_essai) <= (ESSAI_JOURS + 1) * 864e5;
+        // Sans prix : la notification arrive aussi dans les applis des stores, qui n'affichent aucun prix (Api.sansAchats).
+        // Type « cadeau » (contrainte de la base), mais le site et l'appli la montrent comme un rappel (abonnement: 'rappel').
         const texte = (essai ? 'Ton essai Kopo+ se termine demain.' : 'Ton abonnement Kopo+ se termine demain.')
-          + ` Pour garder le micro et la couronne : 2 500 FC le mois, ou 25 000 FC l'année (2 mois offerts).`;
+          + ' Ensuite, le micro et la couronne s\'arrêtent.';
         await notifier(c.id, 'cadeau', texte, { abonnement: 'rappel', jusqu: c.kopo_plus_jusqu, message: texte }).catch(() => {});
       }
       return l.length;
