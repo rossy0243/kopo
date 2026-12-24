@@ -31,7 +31,7 @@ class Stock {
   /// Réglages de l'appareil, gardés par « Se déconnecter » (son, affichage, tutoriel vu, choix des notifications…).
   static const clesAppareil = {
     'kopo-prefs', 'kopo-tuto', 'kopo-jeu', 'kopo-niveau-robots', 'kopo-inter8-style', 'kopo-inter8-jretour', 'kopo-inter8-formule', 'kopo-inter8-total',
-    'kopo-nouveaute-vue', 'kopo-annonce-vue', 'kopo-annonce-micro', 'kopo-push-natif',
+    'kopo-nouveaute-vue', 'kopo-annonce-vue', 'kopo-annonce-micro', 'kopo-push-natif', 'kopo-splash',
   };
   /// « Se déconnecter » : efface tout ce qui appartient au compte (jeton, pseudo, profil, bloqués…), garde les réglages
   /// de l'appareil. Le compte reste sur le serveur ; un autre compte Google ne reprend pas la progression du précédent.

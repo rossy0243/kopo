@@ -405,6 +405,34 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     }
     assert.strictEqual((await api('/api/config')).json.evenement, null);
   });
+  await test('écran de chargement : réglé dans le tableau de bord, envoyé dans /config avec ses dates, puis retour à l\'habituel', async () => {
+    assert.strictEqual((await api('/api/config')).json.splash, null, 'éteint au départ');
+    await assert.rejects(srv.reglages.ecrire('splash', { ...DEFAUTS.splash, theme: 'inconnu' }), /Thème/);
+    await assert.rejects(srv.reglages.ecrire('splash', { ...DEFAUTS.splash, titre: 'UN TITRE BEAUCOUP TROP LONG' }), /14 caractères/);
+    await assert.rejects(srv.reglages.ecrire('splash', { ...DEFAUTS.splash, symboles: '🎄🎁⭐🎅🎉🎊🔥' }), /6 au plus/);
+    await assert.rejects(srv.reglages.ecrire('splash', { ...DEFAUTS.splash, sousTitre: '<b>x</b>' }), /< et >/);
+    await assert.rejects(srv.reglages.ecrire('splash', { ...DEFAUTS.splash, debut: '2026-12-26T10:00', fin: '2026-12-24T10:00' }), /après le début/);
+    try {
+      // Emojis composés (famille, drapeau) : un symbole chacun.
+      await srv.reglages.ecrire('splash', { actif: true, theme: 'noel', titre: '', sousTitre: 'Joyeux Noël, Kinshasa !', symboles: '🎄 👨‍👩‍👧 🇨🇩', debut: '', fin: '' });
+      let sp = (await api('/api/config')).json.splash;
+      assert.deepStrictEqual(sp.symboles, ['🎄', '👨‍👩‍👧', '🇨🇩']);
+      assert.strictEqual(sp.titre, 'MASANO', 'titre vide = celui du thème');
+      assert.strictEqual(sp.sousTitre, 'Joyeux Noël, Kinshasa !');
+      assert.strictEqual(sp.fond.length, 2);
+      // Programmé plus tard : envoyé quand même, avec son début (le téléphone l'affiche le moment venu).
+      const demain = new Date(Date.now() + 864e5).toISOString();
+      await srv.reglages.ecrire('splash', { actif: true, theme: 'nouvelAn', titre: 'BONNE 2027', sousTitre: '', symboles: '', debut: demain, fin: '' });
+      sp = (await api('/api/config')).json.splash;
+      assert.strictEqual(sp.debut, demain);
+      assert.deepStrictEqual(sp.symboles, ['🎆', '🥂', '✨', '🎉']);
+      // Fin passée : écran habituel.
+      await srv.reglages.ecrire('splash', { actif: true, theme: 'noel', titre: '', sousTitre: '', symboles: '', debut: new Date(Date.now() - 2 * 36e5).toISOString(), fin: new Date(Date.now() - 36e5).toISOString() });
+      assert.strictEqual((await api('/api/config')).json.splash, null);
+    } finally {
+      await srv.reglages.ecrire('splash', DEFAUTS.splash);
+    }
+  });
   await test('partie avec un robot : aucune pièce gagnée', async () => {
     const js = [await invite('Solo'), await invite('Duo')];
     await jouerPartie(js, { robots: 1 });

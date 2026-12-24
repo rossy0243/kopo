@@ -188,13 +188,31 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
   double _affiche = 0;
   @override
   void dispose() { _a.dispose(); super.dispose(); }
+  // Écran choisi dans le tableau de bord (lu une fois : il ne change pas pendant le chargement), sinon l'habituel.
+  late final Map? _perso = app.splashPerso;
+  static Color? _couleur(dynamic x) {
+    final m = RegExp(r'^#([0-9a-fA-F]{6})$').firstMatch('${x ?? ''}');
+    return m == null ? null : Color(0xFF000000 | int.parse(m.group(1)!, radix: 16));
+  }
+  List<Color> get _fond {
+    final f = _perso?['fond'];
+    final a = f is List && f.length == 2 ? _couleur(f[0]) : null, b = f is List && f.length == 2 ? _couleur(f[1]) : null;
+    return a != null && b != null ? [a, b] : const [K.table2, Color(0xFF08131F)];
+  }
+  String get _titre { final t = _perso?['titre']; return t is String && t.trim().isNotEmpty ? t : 'MASANO'; }
+  String get _sous { final t = _perso?['sousTitre']; return t is String && t.trim().isNotEmpty ? t.toUpperCase() : 'KOPO · INTER (8) · ENTRE AMIS'; }
+  List<String> get _symboles {
+    final l = _perso?['symboles'];
+    return l is List && l.isNotEmpty ? l.take(6).map((e) => '$e').toList() : const ['♠', '♥', '♦', '♣'];
+  }
   @override
   Widget build(BuildContext context) {
+    final symboles = _symboles;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () { if (app.splashAttente) app.finirSplash(true); },
       child: Container(
-        decoration: const BoxDecoration(gradient: RadialGradient(center: Alignment(0, -0.1), radius: 1.1, colors: [K.table2, Color(0xFF08131F)])),
+        decoration: BoxDecoration(gradient: RadialGradient(center: const Alignment(0, -0.1), radius: 1.1, colors: _fond)),
         child: Center(
           child: AnimatedBuilder(
             animation: _a,
@@ -205,20 +223,20 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
               return Column(mainAxisSize: MainAxisSize.min, children: [
                 ClipRRect(borderRadius: BorderRadius.circular(28), child: SvgPicture.asset('assets/img/masano-logo.svg', width: math.min(140, math.min(w * .26, h * .24)))),
                 const SizedBox(height: 14),
-                Text('MASANO', style: K.titre(math.min(170, math.min(w * .28, h * .3)) * .75).copyWith(letterSpacing: 12, shadows: const [Shadow(color: Color(0x59E2B04A), blurRadius: 30, offset: Offset(0, 6))])),
+                Text(_titre, style: K.titre(math.min(170, math.min(w * .28, h * .3)) * .75).copyWith(letterSpacing: 12, shadows: const [Shadow(color: Color(0x59E2B04A), blurRadius: 30, offset: Offset(0, 6))])),
                 const SizedBox(height: 6),
                 Row(mainAxisSize: MainAxisSize.min, children: [
-                  for (var i = 0; i < 4; i++)
+                  for (var i = 0; i < symboles.length; i++)
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 11),
+                      padding: EdgeInsets.symmetric(horizontal: symboles.length > 4 ? 8 : 11),
                       child: Transform.translate(
                         offset: Offset(0, -8 * math.max(0, math.sin((_a.value - i * .12) * 2 * math.pi))),
-                        child: Text('♠♥♦♣'[i], style: TextStyle(fontSize: 34, color: i == 1 || i == 2 ? K.bad : K.ink)),
+                        child: Text(symboles[i], style: TextStyle(fontSize: 34, color: symboles[i] == '♥' || symboles[i] == '♦' ? K.bad : K.ink)),
                       ),
                     ),
                 ]),
                 const SizedBox(height: 8),
-                Text('KOPO · INTER (8) · ENTRE AMIS', style: K.texte(13, couleur: K.muted).copyWith(letterSpacing: 4)),
+                Text(_sous, textAlign: TextAlign.center, style: K.texte(13, couleur: K.muted).copyWith(letterSpacing: 4)),
                 const SizedBox(height: 30),
                 SizedBox(
                   width: math.min(w * .62, 260),

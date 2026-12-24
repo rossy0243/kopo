@@ -693,6 +693,8 @@ ul.regles, ol.regles { margin: 0; padding-left: 20px; display: grid; gap: 6px; c
 .splash-couleurs span:nth-child(2) { animation-delay: .12s; color: var(--bad); }
 .splash-couleurs span:nth-child(3) { animation-delay: .24s; color: var(--bad); }
 .splash-couleurs span:nth-child(4) { animation-delay: .36s; }
+.splash-couleurs span:nth-child(5) { animation-delay: .48s; }
+.splash-couleurs span:nth-child(6) { animation-delay: .6s; }
 .splash-sous { color: var(--muted); letter-spacing: 4px; text-transform: uppercase; font-size: 13px; }
 /* Barre de chargement : suit la page, les polices puis le réveil du serveur. */
 .splash-charge { display: grid; justify-items: center; gap: 9px; margin-top: 18px; width: min(62vw, 260px); }
@@ -2029,12 +2031,28 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
 
 <div class="splash" id="splash" aria-hidden="true">
   <img class="splash-marque" src="icons/masano-logo.svg" alt="">
-  <div class="splash-logo">MASANO</div>
-  <div class="splash-couleurs"><span>♠</span><span>♥</span><span>♦</span><span>♣</span></div>
-  <div class="splash-sous">Kopo · Inter (8) · entre amis</div>
+  <div class="splash-logo" id="splashTitre">MASANO</div>
+  <div class="splash-couleurs" id="splashSymboles"><span>♠</span><span>♥</span><span>♦</span><span>♣</span></div>
+  <div class="splash-sous" id="splashSous">Kopo · Inter (8) · entre amis</div>
   <div class="splash-charge"><div class="splash-barre"><i id="splashBarre"></i></div><div class="splash-etat" id="splashEtat">Chargement…</div><div class="splash-passer">Touche l'écran pour passer</div></div>
 </div>
 <script>
+// Écran de chargement choisi dans le tableau de bord (Réglages > Écran de chargement) : gardé par la dernière
+// réponse du serveur (/api/config, clé kopo-splash), montré seulement entre ses dates. Sinon, l'écran habituel.
+(function () {
+  try {
+    var sp = JSON.parse(localStorage.getItem('kopo-splash')), t = Date.now();
+    if (!sp || (sp.debut && t < Date.parse(sp.debut)) || (sp.fin && t >= Date.parse(sp.fin))) return;
+    var splash = document.getElementById('splash');
+    if (sp.fond && sp.fond.length === 2) splash.style.background = 'radial-gradient(ellipse at 50% 45%, ' + sp.fond[0] + ', ' + sp.fond[1] + ' 75%)';
+    if (sp.titre) document.getElementById('splashTitre').textContent = sp.titre;
+    if (sp.sousTitre) document.getElementById('splashSous').textContent = sp.sousTitre;
+    if (sp.symboles && sp.symboles.length) {
+      var box = document.getElementById('splashSymboles'); box.textContent = '';
+      sp.symboles.slice(0, 6).forEach(function (x) { var e = document.createElement('span'); e.textContent = x; e.style.color = x === '♥' || x === '♦' ? 'var(--bad)' : 'var(--ink)'; box.appendChild(e); });
+    }
+  } catch (e) {}
+})();
 // Barre du splash : kopoChargement(étape atteinte en %, texte, plafond). Entre deux étapes,
 // la barre avance doucement vers le plafond, sans jamais l'atteindre ni reculer.
 (function () {
@@ -8704,7 +8722,7 @@ svg .fx { transform-box: fill-box; transform-origin: center; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = 'b3bc505c3996'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = 'f238ff8ae582'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true, conseils: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -14475,7 +14493,11 @@ svg .fx { transform-box: fill-box; transform-origin: center; }
     return configServeur;
   }
   // Ce qui décide des cartes de l'accueil reste sur l'appareil, pour le prochain démarrage si le serveur tarde.
-  function garderConfig(c) { if (c && typeof c === 'object' && 'fleuveLance' in c) stock.ecrire('kopo-fleuve-lance', c.fleuveLance || null); }
+  function garderConfig(c) {
+    if (c && typeof c === 'object' && 'fleuveLance' in c) stock.ecrire('kopo-fleuve-lance', c.fleuveLance || null);
+    // Écran de chargement de l'admin : pour l'ouverture suivante (null = l'écran habituel). Un vieux serveur sans la clé n'efface rien.
+    if (c && typeof c === 'object' && 'splash' in c) { if (c.splash) stock.ecrire('kopo-splash', c.splash); else stock.effacer('kopo-splash'); }
+  }
   // Configuration pas reçue (serveur qui redémarre) : on réessaie toutes les 10 s jusqu'à l'avoir, puis l'accueil se remet à jour.
   let reessaiConfig = null;
   function reessayerConfig() {
