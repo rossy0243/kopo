@@ -71,6 +71,8 @@ services:
     envVars:
       - key: SITE_URL              # adresse publique du site (aperçus des liens partagés)
         value: https://masano.online/
+      - key: APPLE_TEAM_ID         # identifiant d'équipe Apple (10 caractères, developer.apple.com > Membership) : crée apple-app-site-association (liens → appli iPhone)
+        sync: false
     headers:
       - path: /*
         name: Cache-Control
