@@ -8134,6 +8134,18 @@ var qrcode = function() {
   const carte = (x, y, a, coul = R, sig = '♥') => `<g transform="rotate(${a} ${x + 10} ${y + 14})"><rect x="${x}" y="${y}" width="20" height="28" rx="3" fill="${C}" ${s(2.5)}/><text x="${x + 10}" y="${y + 19}" text-anchor="middle" font-size="13" fill="${coul}">${sig}</text></g>`;
   const dos = (x, y, a) => `<g transform="rotate(${a} ${x + 10} ${y + 14})"><rect x="${x}" y="${y}" width="20" height="28" rx="3" fill="${R}" ${s(2.5)}/><rect x="${x + 3}" y="${y + 3}" width="14" height="22" rx="2" fill="none" stroke="${B}" stroke-width="1.5"/></g>`;
 
+  // Troisième lot (validé le 24/12) : pack Ambiance, Masano en entier qui danse. Bras et jambes articulés
+  // (épaule > coude, hanche > genou) : chaque articulation tourne autour de son point (transform-origin dans style).
+  const yeux_fermes = `<path d="M43 55 q6.5 6 13 0 M64 55 q6.5 6 13 0" fill="none" ${s(4)}/>`;
+  const teteD = (visage, cls = '') => `<g class="${cls}"><g transform="translate(60 26) scale(.6) translate(-60 -56)"><circle cx="30" cy="58" r="6.5" fill="${SK}" ${s(3.5)}/><circle cx="90" cy="58" r="6.5" fill="${SK}" ${s(3.5)}/><circle cx="60" cy="56" r="30" fill="${SK}" ${s(3.5)}/>${cheveu()}${visage}</g></g>`;
+  const noteD = (x, y, c = B) => `<path d="M${x} ${y} v-12 l8 -2.5 v12" fill="none" stroke="${c}" stroke-width="2.6"/><circle cx="${x - 2.5}" cy="${y + .5}" r="3.2" fill="${c}"/><circle cx="${x + 5.5}" cy="${y - 2}" r="3.2" fill="${c}"/>`;
+  const coeur = (x, y, c = '#EF6B5F') => `<path d="M${x} ${y + 6} q-9 -6 -6 -11 q3 -4 6 0 q3 -4 6 0 q3 5 -6 11z" fill="${c}" ${s(1.5)}/>`;
+  const membre = (x1, y1, x2, y2, c, w = 7) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${I}" stroke-width="${w + 4.5}" stroke-linecap="round"/><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+  const brasD = (k, [ex, ey], [cx, cy], [mx, my], chemise) => `<g class="art ${k}" style="transform-origin:${ex}px ${ey}px">${membre(ex, ey, cx, cy, SK, 6.5)}${membre(ex, ey, ex + (cx - ex) * .55, ey + (cy - ey) * .55, chemise, 9)}<g class="art ${k}2" style="transform-origin:${cx}px ${cy}px">${membre(cx, cy, mx, my, SK, 6.5)}<circle cx="${mx}" cy="${my}" r="5" fill="${SK}" ${s(2.2)}/></g></g>`;
+  const jambeD = (k, [hx, hy], [gx, gy], [px, py], pantalon, sens) => `<g class="art ${k}" style="transform-origin:${hx}px ${hy}px">${membre(hx, hy, gx, gy, pantalon, 9)}<g class="art ${k}2" style="transform-origin:${gx}px ${gy}px">${membre(gx, gy, px, py, pantalon, 8.5)}<path d="M${px - 5 * sens} ${py + 4.5} q0 -7 ${7 * sens} -6 q${6 * sens} 1 ${6 * sens} 6z" fill="${I}" ${s(2)}/></g></g>`;
+  const busteD = (chemise, extra = '') => `<path d="M44 47 q16 -7 32 0 l3 27 q-19 5 -38 0z" fill="${chemise}" ${s(2.2)}/><path d="M54 45 l6 6 l6 -6" fill="none" ${s(1.8)}/>${extra}`;
+  const ceintureD = pantalon => `<rect x="42" y="71" width="36" height="9" rx="3" fill="${pantalon}" ${s(2.2)}/><rect x="56" y="72.5" width="8" height="6" rx="1.5" fill="${B}" ${s(1.2)}/>`;
+
   const ST = {
     ouf: { nom: 'Ouf !', d: '3.2s', note: 'Il a eu chaud et s\'essuie le front', svg: `
       <g class="p o-chaud">${[44, 60, 76].map(x => `<path d="M${x} 16 q-4 -4 0 -8 q4 -4 0 -8" fill="none" stroke="#EF6B5F" stroke-width="3" stroke-linecap="round"/>`).join('')}</g>
@@ -8338,6 +8350,55 @@ var qrcode = function() {
       <path d="M48 72 q12 8 24 -2" fill="none" ${s(3)}/><path d="M60 74 v4" ${s(2)}/>
       <g class="p re-poing">${bras(98, 38, 92, 112, '#C1121F')}</g>
       <g class="p re-mot"><rect x="10" y="96" width="100" height="24" rx="6" fill="${B}" ${s()}/><text x="60" y="115" text-anchor="middle" font-family="Bebas Neue,Impact,sans-serif" font-size="19" fill="${I}">REVANCHE !</text></g>` },
+
+    // ---- Troisième lot : pack « Ambiance », les danses
+    ndombolo: { nom: 'Ndombolo !', d: '3.2s', pack: 'Ambiance', note: 'Genoux pliés, les hanches qui roulent', svg: (() => {
+      const ch = '#E36414', pa = '#1B2533';
+      return `
+      <g class="nd-n1 fx">${noteD(16, 40)}</g><g class="nd-n2 fx">${noteD(100, 34, '#fff')}</g>
+      <g class="art nd-tibG" style="transform-origin:48px 109px">${membre(43, 94, 48, 109, pa, 8.5)}<path d="M43 113.5 q0 -7 7 -6 q6 1 6 6z" fill="${I}" ${s(2)}/></g>
+      <g class="art nd-tibD" style="transform-origin:72px 109px">${membre(77, 94, 72, 109, pa, 8.5)}<path d="M77 113.5 q0 -7 -7 -6 q-6 1 -6 6z" fill="${I}" ${s(2)}/></g>
+      <g class="art nd-haut">
+        ${membre(53, 77, 43, 94, pa, 9)}${membre(67, 77, 77, 94, pa, 9)}
+        ${ceintureD(pa)}
+        <g class="art nd-buste" style="transform-origin:60px 76px">
+          ${brasD('nd-bG', [46, 50], [34, 62], [44, 54], ch)}
+          ${brasD('nd-bD', [74, 50], [86, 62], [76, 54], ch)}
+          ${busteD(ch)}
+          ${teteD(`<path d="M41 42 q6 -6 13 -3 M79 42 q-6 -6 -13 -3" fill="none" ${s(4)}/><path d="M42 56 h15 M63 56 h15" ${s(4)}/><path d="M42.5 56 a7.5 5 0 0 0 15 0z M62.5 56 a7.5 5 0 0 0 15 0z" fill="#fff" ${s(3)}/><circle cx="52" cy="58" r="2.6" fill="${I}"/><circle cx="72" cy="58" r="2.6" fill="${I}"/>${joues}<path d="M48 72 q12 9 24 -3" fill="none" ${s(3.5)}/>`, 'art nd-tete')}
+        </g>
+      </g>`; })() },
+    rumba: { nom: 'Rumba', d: '3.6s', pack: 'Ambiance', note: 'Lente et élégante, les yeux fermés', svg: (() => {
+      const ch = '#FBF7EE', pa = '#6B4BA8';
+      return `
+      <g class="ru-c1 fx">${coeur(18, 30)}</g><g class="ru-c2 fx">${coeur(102, 24, B)}</g><g class="ru-n1 fx">${noteD(104, 60)}</g>
+      <g class="art ru-tibG" style="transform-origin:50px 109px">${membre(51, 94, 50, 109, pa, 8.5)}<path d="M45 113.5 q0 -7 7 -6 q6 1 6 6z" fill="${I}" ${s(2)}/></g>
+      <g class="art ru-tibD" style="transform-origin:70px 109px">${membre(69, 94, 70, 109, pa, 8.5)}<path d="M75 113.5 q0 -7 -7 -6 q-6 1 -6 6z" fill="${I}" ${s(2)}/></g>
+      <g class="art ru-haut">
+        ${membre(54, 77, 51, 94, pa, 9)}${membre(66, 77, 69, 94, pa, 9)}
+        ${ceintureD(pa)}
+        <g class="art ru-buste" style="transform-origin:60px 76px">
+          ${brasD('ru-bG', [46, 50], [30, 44], [22, 28], pa)}
+          ${brasD('ru-bD', [74, 50], [80, 64], [66, 66], pa)}
+          ${busteD(pa, `<path d="M54 45 l6 6 l6 -6 l-1 26 h-10z" fill="${ch}" ${s(1.6)}/><path d="M68 54 l5 -2 l1 5z" fill="${R}" ${s(1.2)}/>`)}
+          ${teteD(`<path d="M41 44 q6 -4 13 -1 M79 44 q-6 -4 -13 -1" fill="none" ${s(4)}/>${yeux_fermes}${joues}<path d="M48 70 q12 9 24 0" fill="none" ${s(3.5)}/>`, 'art ru-tete')}
+        </g>
+      </g>`; })() },
+    essuie: { nom: 'Essuie-glace !', d: '3s', pack: 'Ambiance', note: 'Les avant-bras devant le visage, un genou qui rentre', svg: (() => {
+      const ch = '#C7362F', pa = '#264653';
+      return `
+      <g class="eg-n1 fx">${noteD(14, 46)}</g><g class="eg-n2 fx">${noteD(102, 40, '#fff')}</g>
+      <g class="art eg-rebond">
+        ${jambeD('eg-jG', [53, 77], [49, 93], [50, 108], pa, -1)}
+        ${jambeD('eg-jD', [67, 77], [71, 93], [70, 108], pa, 1)}
+        ${ceintureD(pa)}
+        <g class="art eg-buste" style="transform-origin:60px 76px">
+          ${busteD(ch)}
+          ${teteD(`<path d="M41 42 q6 -6 13 -3 M79 42 q-6 -6 -13 -3" fill="none" ${s(4)}/>${yeux_joie}${joues}<path d="M48 68 q12 12 24 0z" fill="${BOUCHE}" ${s(3)}/>`, 'art eg-tete')}
+          ${brasD('eg-bG', [46, 50], [38, 64], [45, 41], ch)}
+          ${brasD('eg-bD', [74, 50], [82, 64], [75, 41], ch)}
+        </g>
+      </g>`; })() },
   };
   const CSS = `
 /* ======================= animations des stickers ======================= */
@@ -8503,6 +8564,59 @@ svg .vb { transform-box: view-box; }
 .anim .re-noeud { animation-name: re-noeud; animation-duration: .45s; transform-origin: 0% 50%; } @keyframes re-noeud { 0%, 100% { transform: rotate(0) } 50% { transform: rotate(14deg) } }
 .anim .re-poing { animation-name: re-poing; } @keyframes re-poing { 0%, 12% { transform: translateY(0) } 20% { transform: translateY(-8px) } 28% { transform: translateY(0) } 36% { transform: translateY(-8px) } 44%, 100% { transform: translateY(0) } }
 .anim .re-mot { animation-name: re-mot; } @keyframes re-mot { 0%, 30% { transform: scale(0) rotate(-5deg) } 40% { transform: scale(1.2) rotate(-5deg) } 48%, 92% { transform: scale(1) rotate(-5deg) } 100% { transform: scale(0) rotate(-5deg) } }
+
+/* ---- Troisième lot : danses (pack Ambiance), membres articulés */
+svg .art { transform-box: view-box; }
+svg .fx { transform-box: fill-box; transform-origin: center; }
+/* Ndombolo : les tibias penchent ensemble (les pieds restent au sol), tout le haut suit, le buste roule à contre-temps */
+.anim .nd-tibG, .anim .nd-tibD { animation: nd-tib .8s infinite ease-in-out; }
+@keyframes nd-tib { 0%, 100% { transform: rotate(-16deg) } 50% { transform: rotate(16deg) } }
+.anim .nd-haut { animation: nd-haut .8s infinite ease-in-out; }
+@keyframes nd-haut { 0%, 100% { transform: translate(-4.1px, .6px) } 25% { transform: translate(0, -1.5px) } 50% { transform: translate(4.1px, .6px) } 75% { transform: translate(0, 1.5px) } }
+.anim .nd-buste { animation: nd-buste .8s infinite ease-in-out; }
+@keyframes nd-buste { 0%, 100% { transform: rotate(7deg) } 50% { transform: rotate(-7deg) } }
+.anim .nd-tete { animation: nd-tete .4s infinite ease-in-out; transform-origin: 60px 44px; }
+@keyframes nd-tete { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(2px) rotate(3deg) } }
+.anim .nd-bG { animation: nd-bG .8s infinite ease-in-out; } .anim .nd-bD { animation: nd-bD .8s infinite ease-in-out; }
+@keyframes nd-bG { 0%, 100% { transform: rotate(-18deg) } 50% { transform: rotate(14deg) } }
+@keyframes nd-bD { 0%, 100% { transform: rotate(-14deg) } 50% { transform: rotate(18deg) } }
+.anim .nd-bG2, .anim .nd-bD2 { animation: nd-av .4s infinite ease-in-out; }
+@keyframes nd-av { 0%, 100% { transform: rotate(0) } 50% { transform: rotate(-14deg) } }
+.anim .nd-bD2 { animation-direction: reverse; }
+.nd-n1, .nd-n2 { opacity: 0; } .anim .nd-n1, .anim .nd-n2 { animation: da-note 1.6s infinite; } .anim .nd-n2 { animation-delay: -.8s; }
+
+/* Rumba : grand balancement lent, un bras levé en arrondi, l'autre devant */
+.anim .ru-tibG, .anim .ru-tibD { animation: ru-tib 1.8s infinite ease-in-out; }
+@keyframes ru-tib { 0%, 100% { transform: rotate(-11deg) } 50% { transform: rotate(11deg) } }
+.anim .ru-haut { animation: ru-haut 1.8s infinite ease-in-out; }
+@keyframes ru-haut { 0%, 100% { transform: translate(-2.9px, .3px) } 25% { transform: translate(0, -.8px) } 50% { transform: translate(2.9px, .3px) } 75% { transform: translate(0, -.8px) } }
+.anim .ru-buste { animation: ru-buste 1.8s infinite ease-in-out; }
+@keyframes ru-buste { 0%, 100% { transform: rotate(-5deg) } 50% { transform: rotate(6deg) } }
+.anim .ru-tete { animation: ru-tete 1.8s infinite ease-in-out; transform-origin: 60px 44px; }
+@keyframes ru-tete { 0%, 100% { transform: rotate(-8deg) } 50% { transform: rotate(6deg) } }
+.anim .ru-bG { animation: ru-bG 1.8s infinite ease-in-out; } @keyframes ru-bG { 0%, 100% { transform: rotate(-6deg) } 50% { transform: rotate(10deg) } }
+.anim .ru-bG2 { animation: ru-bG2 1.8s infinite ease-in-out; } @keyframes ru-bG2 { 0%, 100% { transform: rotate(-10deg) } 50% { transform: rotate(12deg) } }
+.anim .ru-bD { animation: ru-bD 1.8s infinite ease-in-out; } @keyframes ru-bD { 0%, 100% { transform: rotate(4deg) } 50% { transform: rotate(-8deg) } }
+.ru-c1, .ru-c2, .ru-n1 { opacity: 0; } .anim .ru-c1, .anim .ru-c2, .anim .ru-n1 { animation: da-note 1.8s infinite; } .anim .ru-c2 { animation-delay: -.6s; } .anim .ru-n1 { animation-delay: -1.2s; }
+
+/* Essuie-glace : les deux avant-bras balaient ensemble devant le visage, un genou rentre à chaque temps */
+.anim .eg-bG2, .anim .eg-bD2 { animation: eg-av .8s infinite ease-in-out; }
+@keyframes eg-av { 0%, 100% { transform: rotate(-34deg) } 50% { transform: rotate(34deg) } }
+.anim .eg-bG, .anim .eg-bD { animation: eg-ep .8s infinite ease-in-out; }
+@keyframes eg-ep { 0%, 100% { transform: rotate(-6deg) } 50% { transform: rotate(6deg) } }
+.anim .eg-jG { animation: eg-jG .8s infinite ease-in-out; } .anim .eg-jG2 { animation: eg-jG2 .8s infinite ease-in-out; }
+.anim .eg-jD { animation: eg-jD .8s infinite ease-in-out; } .anim .eg-jD2 { animation: eg-jD2 .8s infinite ease-in-out; }
+@keyframes eg-jG { 0%, 50%, 100% { transform: rotate(0) } 25% { transform: rotate(-22deg) } }
+@keyframes eg-jG2 { 0%, 50%, 100% { transform: rotate(0) } 25% { transform: rotate(34deg) } }
+@keyframes eg-jD { 0%, 50%, 100% { transform: rotate(0) } 75% { transform: rotate(22deg) } }
+@keyframes eg-jD2 { 0%, 50%, 100% { transform: rotate(0) } 75% { transform: rotate(-34deg) } }
+.anim .eg-rebond { animation: eg-rebond .4s infinite ease-in-out; } @keyframes eg-rebond { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(2.5px) } }
+.anim .eg-buste { animation: eg-buste .8s infinite ease-in-out; } @keyframes eg-buste { 0%, 100% { transform: rotate(4deg) } 50% { transform: rotate(-4deg) } }
+.anim .eg-tete { animation: eg-tete .8s infinite ease-in-out; transform-origin: 60px 44px; } @keyframes eg-tete { 0%, 100% { transform: rotate(-6deg) } 50% { transform: rotate(6deg) } }
+.eg-n1, .eg-n2 { opacity: 0; } .anim .eg-n1, .anim .eg-n2 { animation: da-note 1.6s infinite; } .anim .eg-n2 { animation-delay: -.8s; }
+
+@keyframes da-note { 0% { transform: translate(0, 10px) scale(.4); opacity: 0 } 20% { opacity: 1 } 70% { transform: translate(5px, -18px) rotate(12deg); opacity: 1 } 100% { transform: translate(7px, -26px) rotate(18deg); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) { .anim .art, .anim .fx { animation: none !important; } }
 `;
   const svg = (id, etiquette) => `<svg viewBox="0 0 120 120" role="img" aria-label="${etiquette || ST[id].nom}" style="--d:${ST[id].d}">${ST[id].svg}</svg>`;
   const api = { ST, CSS, IDS: Object.keys(ST), svg, duree: (id) => parseFloat(ST[id].d) * 1000 };
@@ -8590,7 +8704,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = '308def9d54a1'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = 'b3bc505c3996'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true, conseils: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).

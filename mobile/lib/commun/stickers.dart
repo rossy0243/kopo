@@ -1,6 +1,7 @@
 // Stickers animés (ergonomie/stickers) : le même personnage que sur le site.
 // Les images fixes (assets/stickers/<id>.svg) sont tirées de src/kopo-stickers.js par mobile/outils/stickers-svg.js ;
 // flutter_svg ne lit pas les mouvements CSS, alors l'appli anime l'image entière (apparition, balancement, sortie).
+// Les danses ont en plus une suite d'images (assets/stickers/<id>-<n>.svg) que l'appli fait défiler : bras et jambes bougent comme sur le site.
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -13,13 +14,18 @@ class Stickers {
     'danse': 'On danse !', 'dodo': 'Tu dors ?', 'supporter': 'Allez la RDC !',
     'quoi': 'Quoi ?!', 'aie': 'Aïe aïe aïe', 'pitie': 'Pitié !', 'snif': 'Snif…', 'serieux': 'Sérieux ?', 'pfff': 'Pfff…',
     'hmm': 'Hmm…', 'chut': 'Chut…', 'frime': 'Trop facile', 'byebye': 'Bye bye !', 'bravo': 'Bravo !', 'revanche': 'Revanche !',
+    'ndombolo': 'Ndombolo !', 'rumba': 'Rumba', 'essuie': 'Essuie-glace !',
   };
   static const durees = {'ouf': 3200, 'rire': 2400, 'louche': 2800, 'encore': 3000, 'katapss': 2600, 'grrr': 2800, 'danse': 2800, 'dodo': 2400, 'supporter': 2400,
-    'quoi': 2600, 'aie': 2600, 'pitie': 2800, 'snif': 3000, 'serieux': 3000, 'pfff': 3000, 'hmm': 3000, 'chut': 3000, 'frime': 3000, 'byebye': 2600, 'bravo': 2400, 'revanche': 2800};
+    'quoi': 2600, 'aie': 2600, 'pitie': 2800, 'snif': 3000, 'serieux': 3000, 'pfff': 3000, 'hmm': 3000, 'chut': 3000, 'frime': 3000, 'byebye': 2600, 'bravo': 2400, 'revanche': 2800,
+    'ndombolo': 3200, 'rumba': 3600, 'essuie': 3000};
   static const packs = [('emotions', 'Émotions'), ('coupsDurs', 'Coups durs'), ('table', 'À la table'), ('ambiance', 'Ambiance'), ('supporters', 'Supporters')];
   static const packDe = {'ouf': 'emotions', 'rire': 'emotions', 'louche': 'emotions', 'encore': 'emotions', 'katapss': 'emotions', 'grrr': 'emotions', 'danse': 'ambiance', 'dodo': 'ambiance', 'supporter': 'supporters',
     'quoi': 'coupsDurs', 'aie': 'coupsDurs', 'pitie': 'coupsDurs', 'snif': 'coupsDurs', 'serieux': 'coupsDurs', 'pfff': 'coupsDurs',
-    'hmm': 'table', 'chut': 'table', 'frime': 'table', 'byebye': 'table', 'bravo': 'table', 'revanche': 'table'};
+    'hmm': 'table', 'chut': 'table', 'frime': 'table', 'byebye': 'table', 'bravo': 'table', 'revanche': 'table',
+    'ndombolo': 'ambiance', 'rumba': 'ambiance', 'essuie': 'ambiance'};
+  /// Danses : nombre d'images et durée d'une boucle en ms (comme IMAGES dans outils/stickers-svg.js).
+  static const images = {'ndombolo': (16, 1600), 'rumba': (18, 1800), 'essuie': (16, 1600)};
   static bool connu(String? id) => id != null && noms.containsKey(id);
   static int duree(String id) => durees[id] ?? 2800;
   /// Six stickers au plus à l'écran (règle de foule du 11/11), les suivants attendent.
@@ -113,11 +119,12 @@ class _StickerAnimeState extends State<StickerAnime> with SingleTickerProviderSt
           else if (t < .11) { s = 1.1 - .1 * ((t - .07) / .04); op = 1; dy = 0; }
           else if (t < .86) { s = 1; op = 1; dy = 0; }
           else { final k = (t - .86) / .14; s = 1 - .6 * k; op = 1 - k; dy = 30 * k; }
-          final balance = t > .11 && t < .86 ? math.sin((t - .11) * math.pi * 6) * .06 : 0.0; // il vit un peu pendant sa pose
+          final danse = Stickers.images.containsKey(widget.id); // une danse bouge déjà toute seule
+          final balance = !danse && t > .11 && t < .86 ? math.sin((t - .11) * math.pi * 6) * .06 : 0.0; // il vit un peu pendant sa pose
           return Opacity(opacity: op.clamp(0, 1), child: Transform.translate(offset: Offset(0, dy), child: Transform.scale(scale: s, child: Transform.rotate(angle: balance, child: child))));
         },
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          StickerImage(widget.id, taille: widget.taille),
+          Stickers.images.containsKey(widget.id) ? _Danse(widget.id, _a, widget.duree, widget.taille) : StickerImage(widget.id, taille: widget.taille),
           Transform.translate(
             offset: const Offset(0, -6),
             child: Container(
@@ -128,4 +135,33 @@ class _StickerAnimeState extends State<StickerAnime> with SingleTickerProviderSt
           ),
         ]),
       );
+}
+
+/// Une danse : toutes ses images sont posées l'une sur l'autre (chargées une fois, pas de clignotement)
+/// et seule celle du moment est visible.
+class _Danse extends StatelessWidget {
+  final String id;
+  final Animation<double> a;
+  final int duree;
+  final double taille;
+  const _Danse(this.id, this.a, this.duree, this.taille);
+  @override
+  Widget build(BuildContext context) {
+    final (n, boucle) = Stickers.images[id]!;
+    final images = [for (var i = 0; i < n; i++) SvgPicture.asset('assets/stickers/$id-$i.svg', width: taille, height: taille)];
+    return Semantics(
+      label: Stickers.noms[id],
+      child: SizedBox(
+        width: taille,
+        height: taille,
+        child: AnimatedBuilder(
+          animation: a,
+          builder: (context, _) {
+            final k = ((a.value * duree) % boucle / boucle * n).floor() % n;
+            return Stack(children: [for (var i = 0; i < n; i++) Opacity(opacity: i == k ? 1 : 0, child: images[i])]);
+          },
+        ),
+      ),
+    );
+  }
 }
