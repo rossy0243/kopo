@@ -1,5 +1,7 @@
 // Micro des abonnés Kopo+ dans l'appli : boutons de l'en-tête, qui parle (pseudo ou initiale), couronne dorée,
 // et la fenêtre « Le micro en partie » (prix en francs congolais). Comme sur le site (src/source.html).
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -114,15 +116,42 @@ class BandeauParleurs extends StatelessWidget {
   }
 }
 
-/// Pseudo d'un siège : entier s'il tient, sinon son initiale (le pseudo entier reste lu par le lecteur d'écran).
-class NomOuInitiale extends StatelessWidget {
+/// Pseudo d'un siège, toujours entier et sur une ligne : jamais de « … » ni d'initiale seule.
+/// Trop long pour la place : la police rétrécit (jusqu'à 70 % de sa taille). Encore trop long (cas extrême) :
+/// la fin s'efface en fondu. Comme sur le site (ajusterNoms dans src/source.html).
+class NomAjuste extends StatelessWidget {
   final String nom;
   final TextStyle style;
-  const NomOuInitiale(this.nom, {super.key, required this.style});
+  final TextAlign align;
+  const NomAjuste(this.nom, {super.key, required this.style, this.align = TextAlign.start});
+  static const plancher = .7;
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
-        final court = c.maxWidth.isFinite && c.maxWidth < style.fontSize! * 3.6 && largeurTexte(nom, style) > c.maxWidth; // « Ma… » ne dit rien : « M »
-        return Semantics(label: nom, excludeSemantics: true, child: Text(court ? initiale(nom) : nom, maxLines: 1, overflow: TextOverflow.ellipsis, style: style));
+        final taille = style.fontSize ?? 14;
+        final echelle = MediaQuery.textScalerOf(context).scale(taille) / taille;
+        final large = largeurTexte(nom, DefaultTextStyle.of(context).style.merge(style), echelle) + 1; // le style hérité compte aussi
+        final place = c.maxWidth;
+        var st = style;
+        var fondu = false;
+        if (place.isFinite && large > place) {
+          final r = place / large;
+          if (r >= plancher) {
+            st = style.copyWith(fontSize: (taille * r * 4).floorToDouble() / 4); // au quart de point près
+          } else {
+            st = style.copyWith(fontSize: taille * plancher);
+            fondu = true;
+          }
+        }
+        Widget t = Text(nom, maxLines: 1, softWrap: false, overflow: TextOverflow.clip, textAlign: align, style: st);
+        if (fondu) {
+          t = ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (r) => LinearGradient(colors: const [Colors.black, Colors.black, Colors.transparent], stops: [0, math.max(0, 1 - 16 / math.max(1, r.width)), 1]).createShader(r),
+            child: t,
+          );
+        }
+        // Hauteur stable : une police rétrécie ne fait pas sauter le siège.
+        return Semantics(label: nom, excludeSemantics: true, child: SizedBox(height: taille * echelle * 1.3, child: Align(alignment: align == TextAlign.center ? Alignment.center : Alignment.centerLeft, widthFactor: 1, child: t)));
       });
 }
 

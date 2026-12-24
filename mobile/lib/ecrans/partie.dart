@@ -480,8 +480,9 @@ class _Siege extends StatelessWidget {
       if (v['jeu'] == 'inter8' && ((m['annonces'] as List?) ?? []).contains(id) && q < 0) Pastille('annonce', type: TypePastille.tour, petite: !paysage),
       if (j['connecte'] != true && !robot) ...[
         Pastille('déconnecté', type: TypePastille.ko, petite: !paysage),
+        // Petit bouton à la hauteur de la pastille, sur la même ligne : le siège ne s'étire pas.
         if (v['hote'] == v['moi'] && (v['restants'] as List).contains(id))
-          Btn('Remplacer', icone: 'robots', taille: 12, marge: const EdgeInsets.symmetric(horizontal: 6, vertical: 3), onTap: () => app.envoyer({'type': 'remplacerParRobot', 'cible': id})),
+          _Remplacer(onTap: () => app.envoyer({'type': 'remplacerParRobot', 'cible': id})),
       ] else if (j['remplace'] == true) Pastille('remplacé', petite: !paysage)
       else if (j['absent'] == true && (m['enJeu'] as List).contains(id)) Pastille('absent · 5 s', type: TypePastille.ko, petite: !paysage),
       // Mode Cahier : le total de chacun sous son nom (rouge près de l'élimination).
@@ -512,10 +513,11 @@ class _Siege extends StatelessWidget {
     final ligne = Row(mainAxisSize: paysage ? MainAxisSize.min : MainAxisSize.max, children: [
       if (robot) Padding(padding: const EdgeInsets.only(right: 4), child: Ico('robots', taille: tailleNom, couleur: paysage && courant ? K.encre : K.ink))
       else if (j['voix'] == true) Padding(padding: const EdgeInsets.only(right: 3), child: Ico(app.vocal.icone(j, v['moi'])!, taille: tailleNom, couleur: paysage && courant ? K.encre : parle ? K.good : null)),
-      // Pas la place pour le pseudo : son initiale.
-      Flexible(fit: paysage ? FlexFit.loose : FlexFit.tight, child: NomOuInitiale(moi ? 'Toi' : (j['nom'] ?? '?').toString(), style: K.texte(tailleNom, couleur: encre, poids: paysage ? FontWeight.w700 : FontWeight.w600))),
-      if (j['plus'] == true) Padding(padding: const EdgeInsets.only(left: 4), child: CouronnePlus(taille: tailleNom * .95, couleur: paysage && courant ? K.encre : K.brass)),
-      if (meneur) Padding(padding: const EdgeInsets.only(left: 4), child: Text('↻', style: K.texte(tailleNom, couleur: paysage && courant ? K.encre : K.brass, poids: FontWeight.w800))),
+      // Le pseudo entier, sur une ligne : la police rétrécit s'il le faut (jamais de « … »).
+      Flexible(fit: paysage ? FlexFit.loose : FlexFit.tight, child: NomAjuste(moi ? 'Toi' : (j['nom'] ?? '?').toString(), style: K.texte(tailleNom, couleur: encre, poids: paysage ? FontWeight.w700 : FontWeight.w600))),
+      // Couronne Kopo+ : dans la ligne en portrait ; en paysage, posée sur le bord de la plaque (toute la largeur pour le pseudo).
+      if (j['plus'] == true && !paysage) Padding(padding: const EdgeInsets.only(left: 4), child: CouronnePlus(taille: tailleNom * .95)),
+      if (meneur && !paysage) Padding(padding: const EdgeInsets.only(left: 4), child: Text('↻', style: K.texte(tailleNom, couleur: K.brass, poids: FontWeight.w800))),
       if (compte != null) ...[const SizedBox(width: 6), compte],
     ]);
 
@@ -540,9 +542,9 @@ class _Siege extends StatelessWidget {
         _Battement(
           actif: courant,
           rayon: 99,
-          child: Container(
+          child: Stack(clipBehavior: Clip.none, children: [Container(
             constraints: const BoxConstraints(maxWidth: 118),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+            padding: EdgeInsets.fromLTRB(meneur ? 12 : 9, 2, j['plus'] == true ? 12 : 9, 2),
             decoration: BoxDecoration(
               color: courant ? K.brass : const Color(0xFF0B1828),
               borderRadius: BorderRadius.circular(99),
@@ -555,9 +557,14 @@ class _Siege extends StatelessWidget {
             ),
             child: ligne,
           ),
+          // Kopo+ : la couronne posée sur le bord de la plaque, comme un médaillon.
+          if (j['plus'] == true) Positioned(right: -8, bottom: -8, child: _Medaillon(courant: courant, enfant: const CouronnePlus(taille: 11))),
+          // Le meneur (↻) : un médaillon à gauche, pour la même raison.
+          if (meneur) Positioned(left: -8, bottom: -8, child: _Medaillon(courant: courant, enfant: Text('↻', style: K.texte(12, couleur: K.brass, poids: FontWeight.w800).copyWith(height: 1)))),
+          ]),
         ),
         if (chrono != null) Padding(padding: const EdgeInsets.only(top: 3), child: SizedBox(width: 80, child: chrono)),
-        if (pastilles.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Wrap(alignment: moi ? WrapAlignment.start : WrapAlignment.center, spacing: 3, runSpacing: 3, children: pastilles)),
+        if (pastilles.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Wrap(alignment: moi ? WrapAlignment.start : WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 3, runSpacing: 3, children: pastilles)),
       ]);
     } else {
       contenu = _Battement(
@@ -574,7 +581,7 @@ class _Siege extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
             ligne,
             if (chrono != null) Padding(padding: const EdgeInsets.only(top: 2), child: chrono),
-            if (pastilles.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Wrap(spacing: 3, runSpacing: 2, children: pastilles)),
+            if (pastilles.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, runSpacing: 2, children: pastilles)),
           ]),
         ),
       );
@@ -591,6 +598,52 @@ class _Siege extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Médaillon posé sur le bord de la plaque du joueur (table en paysage) : couronne Kopo+, meneur (↻).
+class _Medaillon extends StatelessWidget {
+  final bool courant;
+  final Widget enfant;
+  const _Medaillon({required this.courant, required this.enfant});
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 18, height: 18, alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: courant ? K.encre : const Color(0xFF0B1828),
+          shape: BoxShape.circle,
+          border: Border.all(color: K.brass, width: 1.5),
+          boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 4, offset: Offset(0, 1))],
+        ),
+        child: enfant,
+      );
+}
+
+/// « Remplacer » un joueur déconnecté par un robot (hôte) : à la hauteur d'une pastille, à côté de « déconnecté ».
+class _Remplacer extends StatelessWidget {
+  final VoidCallback onTap;
+  const _Remplacer({required this.onTap});
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Remplacer par un robot',
+        excludeSemantics: true,
+        child: Material(
+          color: const Color(0x24E2B04A),
+          shape: const StadiumBorder(side: BorderSide(color: Color(0x99E2B04A))),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(5, 1, 7, 1),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Ico('robots', taille: 12, couleur: K.brass),
+                const SizedBox(width: 3),
+                Text('Remplacer', style: K.texte(10.5, couleur: K.brass, poids: FontWeight.w700)),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Le joueur dont c'est le tour : un halo laiton qui bat doucement (animation « battement » du site).
@@ -882,9 +935,10 @@ class _PosesKopo extends StatelessWidget {
                     ),
                 ]),
                 const SizedBox(height: 3),
-                Text(
+                // Sous les cartes aussi, le pseudo reste entier (police rétrécie s'il le faut).
+                NomAjuste(
                   (table[i]['joueur'] == v['moi'] ? 'Toi' : app.nomDe(v, table[i]['joueur'])) + (table[i]['compte'] == true ? '' : ' · sort'),
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  align: TextAlign.center,
                   style: K.texte(12, couleur: table[i]['compte'] == true ? K.muted : K.bad),
                 ),
               ]),

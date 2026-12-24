@@ -97,9 +97,14 @@ input.code { text-transform: uppercase; letter-spacing: 8px; font-weight: 700; t
 .pastille.neutre { background: rgba(255,255,255,.1); color: var(--muted); }
 
 /* Partie */
-.sieges { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; }
+.sieges { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; align-items: start; }
 .siege { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; background: rgba(0,0,0,.18); display: grid; gap: 3px; }
-.siege .nom { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.siege .nom { font-weight: 600; font-size: 14px; overflow: hidden; white-space: nowrap; }
+/* Pseudo toujours entier sur une ligne (ajusterNoms) : police rétrécie, ou en dernier recours la fin en fondu. Jamais de « … ». */
+.siege .nom.fondu { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); }
+.siege .etat { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.siege .btn-remplacer { display: inline-flex; align-items: center; gap: 3px; padding: 0 7px 0 5px; border-radius: 99px; border: 1px solid rgba(226,176,74,.6); background: rgba(226,176,74,.14); color: var(--brass); font: inherit; font-size: 10.5px; font-weight: 700; line-height: 17px; cursor: pointer; }
+.siege .btn-remplacer .ico { width: 12px; height: 12px; }
 .siege .dos { display: flex; gap: 2px; flex-wrap: wrap; min-height: 14px; }
 .siege .dos span { width: 9px; height: 13px; border-radius: 2px; background: var(--dos-motif-petit, repeating-linear-gradient(45deg, var(--brass) 0 3px, #9c7524 3px 6px)); }
 .siege .btn.mini { padding: 3px 6px; font-size: 12px; }
@@ -155,7 +160,8 @@ input.code { text-transform: uppercase; letter-spacing: 8px; font-weight: 700; t
 .chip.interdit b { text-decoration: line-through; }
 .poses { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; min-height: 100px; }
 .pose { display: grid; justify-items: center; gap: 3px; font-size: 12px; color: var(--muted); max-width: 90px; }
-.pose .legende { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 90px; }
+.pose .legende { overflow: hidden; white-space: nowrap; max-width: 90px; }
+.pose .legende.fondu { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); }
 .pose .groupe { display: flex; }
 .pose .groupe .carte + .carte { margin-left: -34px; }
 .pose.compte-pas .carte { opacity: .45; }
@@ -273,7 +279,7 @@ body.en-jeu .toast { bottom: auto; top: calc(48px + env(safe-area-inset-top)); }
 /* Partie sur téléphone : tout tient sur un écran, sans défilement. */
 #ecranPartie { display: grid; gap: 8px; }
 .siege .ligne { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.siege .ligne .nom { flex: 1; min-width: 0; }
+.siege .ligne .nom { flex: 1; min-width: 0; line-height: 1.3; height: calc(var(--taille-nom, 15px) * 1.3); display: flex; align-items: center; }
 .siege .compte { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
 .siege .compte::before { content: ''; width: 9px; height: 13px; border-radius: 2px; background: repeating-linear-gradient(45deg, var(--brass) 0 3px, #9c7524 3px 6px); }
 .siege .pastille { justify-self: start; }
@@ -364,8 +370,18 @@ details.rappel summary { cursor: pointer; font-weight: 600; }
   body.en-jeu .siege .eventail span + span { margin-left: -9px; }
   body.en-jeu .siege .eventail .nb { margin-left: 5px; font-size: 14px; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
   body.en-jeu .siege:not(.vous) .ligne .compte { display: none; }
-  body.en-jeu .siege .ligne { background: #0b1828; border: 2px solid rgba(255,255,255,.18); border-radius: 99px; padding: 2px 10px; max-width: 118px; box-shadow: 0 3px 8px rgba(0,0,0,.4); }
-  body.en-jeu .siege .nom { font-size: 14px; font-weight: 700; text-align: center; }
+  body.en-jeu .siege .ligne { position: relative; background: #0b1828; border: 2px solid rgba(255,255,255,.18); border-radius: 99px; padding: 2px 9px; max-width: 118px; box-shadow: 0 3px 8px rgba(0,0,0,.4); }
+  /* Kopo+ : la couronne posée sur le bord de la plaque, comme un médaillon (toute la largeur pour le pseudo). */
+  body.en-jeu .siege .ligne .badge-plus { position: absolute; right: -8px; bottom: -8px; margin: 0; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: #0b1828; border: 1.5px solid var(--brass); box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  body.en-jeu .siege.courant .ligne .badge-plus { background: #1d1606; }
+  body.en-jeu .siege .ligne .badge-plus .ico { width: 11px; height: 11px; }
+  body.en-jeu .siege .ligne:has(.badge-plus) { padding-right: 12px; }
+  /* Le meneur (↻) : un médaillon à gauche de la plaque, pour la même raison. */
+  body.en-jeu .siege.meneur .ligne { padding-left: 12px; }
+  body.en-jeu .siege.meneur .ligne::after { position: absolute; left: -8px; bottom: -8px; margin: 0; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center; background: #0b1828; border: 1.5px solid var(--brass); color: var(--brass); font-size: 12px; line-height: 1; }
+  body.en-jeu .siege .etat { justify-content: center; }
+  body.en-jeu .siege.vous .etat { justify-content: flex-start; }
+  body.en-jeu .siege .nom { font-size: 14px; font-weight: 700; justify-content: safe center; }
   body.en-jeu .siege.courant .ligne { background: var(--brass); color: #1d1606; border-color: #f6d488; box-shadow: 0 0 0 4px rgba(226,176,74,.35), 0 3px 8px rgba(0,0,0,.4); }
   body.en-jeu .siege.courant .compte::before { background: #1d1606; }
   body.en-jeu .siege.courant:not(.vous) { animation: none; }
@@ -8580,7 +8596,7 @@ svg .vb { transform-box: view-box; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = '52c455b00e31'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = 'c8edccef6244'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true, conseils: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -9943,29 +9959,42 @@ svg .vb { transform-box: view-box; }
       else if (m.elimine === id) d.append(el('span', 'pastille ko', 'éliminé'));
       else if (id === m.joueurCourant && v.chrono && !m.pause) { const c = el('div', 'chrono chrono-siege'); c.append(el('span')); d.append(c); }
       if (!joueur.connecte && !joueur.robot) {
-        d.append(el('span', 'pastille ko', 'déconnecté'));
+        // « déconnecté » et « Remplacer » sur une seule ligne, à la hauteur d'une pastille : le siège ne s'étire pas.
+        const etat = el('div', 'etat');
+        etat.append(el('span', 'pastille ko', 'déconnecté'));
         if (v.hote === v.moi && v.restants.includes(id)) {
-          const b = avecIco(el('button', 'btn mini'), 'robots', 'Remplacer');
-          b.onclick = () => envoyer({ type: 'remplacerParRobot', cible: id });
-          d.append(b);
+          const b = avecIco(el('button', 'btn-remplacer'), 'robots', 'Remplacer');
+          b.setAttribute('aria-label', 'Remplacer par un robot');
+          b.onclick = (e) => { e.stopPropagation(); envoyer({ type: 'remplacerParRobot', cible: id }); };
+          etat.append(b);
         }
+        d.append(etat);
       } else if (joueur.remplace) d.append(el('span', 'pastille neutre', 'remplacé'));
       else if (joueur.absent && m.enJeu.includes(id)) d.append(el('span', 'pastille ko', 'absent · 5 s'));
       box.append(d);
     });
     placerSieges();
-    initialesSieges(box);
+    ajusterNoms(box);
   }
-  // Pseudo qui ne tient pas dans son siège (téléphone étroit, couronne, micro) : on montre son initiale, le pseudo entier reste en infobulle.
-  function initialesSieges(box) {
-    for (const n of box.querySelectorAll('.siege .nom')) {
-      const t = n.lastChild;
-      if (!t || t.nodeType !== 3 || n.scrollWidth <= n.clientWidth + 1 || n.clientWidth > 40) continue;
-      const nom = t.textContent.trim(); n.title = nom; n.setAttribute('aria-label', nom);
-      t.textContent = (n.firstChild === t ? '' : ' ') + initiale(nom);
-      if (n.scrollWidth > n.clientWidth + 1 && n.firstChild !== t) { n.firstChild.remove(); t.textContent = initiale(nom); } // toujours trop serré : l'initiale seule (le siège s'éclaire quand il parle)
+  // Pseudo d'un siège toujours entier et sur une ligne : s'il ne tient pas, la police rétrécit (jusqu'à 70 %) ;
+  // encore trop long (cas extrême), la fin s'efface en fondu. Jamais de « … » ni d'initiale seule. Comme l'appli (NomAjuste).
+  function ajusterNoms(box, sel = '.siege .nom') {
+    for (const n of box.querySelectorAll(sel)) {
+      n.style.fontSize = ''; n.classList.remove('fondu');
+      const base = parseFloat(getComputedStyle(n).fontSize) || 14;
+      n.style.setProperty('--taille-nom', base + 'px');
+      if (n.scrollWidth <= n.clientWidth + 1) continue;
+      n.title = n.textContent.trim();
+      let t = base;
+      for (let i = 0; i < 4 && n.scrollWidth > n.clientWidth + 1; i++) { // l'icône (micro, robot) ne rétrécit pas : on s'en approche en 2 ou 3 essais
+        t = Math.max(base * 0.7, Math.floor(t * n.clientWidth / n.scrollWidth * 4) / 4);
+        n.style.fontSize = t + 'px';
+        if (t <= base * 0.7) break;
+      }
+      if (n.scrollWidth > n.clientWidth + 1) n.classList.add('fondu');
     }
   }
+  addEventListener('resize', () => { const b = $('sieges'); if (b && b.children.length) ajusterNoms(b); });
 
   function afficherPartie(v) {
     lancerChrono(); // redessin direct (carte choisie…) : le chrono se remet à jour à la prochaine image
@@ -10011,6 +10040,7 @@ svg .vb { transform-box: view-box; }
       d.append(g, el('span', 'legende', (p.joueur === v.moi ? 'Toi' : nom(v, p.joueur)) + (p.compte ? '' : ' · sort')));
       poses.append(d);
     });
+    ajusterNoms(poses, '.pose .legende'); // sous les cartes aussi, le pseudo reste entier
 
     // Consigne
     const cons = $('consigne'); cons.replaceChildren();
