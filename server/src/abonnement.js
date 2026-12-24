@@ -222,12 +222,13 @@ function creerAbonnement(base_, env = process.env) {
       } catch { return false; }
     },
 
-    // Tableau de bord : formules, abonnés en cours, francs encaissés sur 30 jours, dernières activations.
+    // Tableau de bord : formules, abonnés en cours, francs encaissés sur 30 jours, activations en cours (ni annulées ni écoulées ;
+    // l'historique complet reste dans la table abonnements et au Journal).
     async resumeAdmin() {
       const actifs = (await base_.query("SELECT count(*)::int AS n FROM comptes WHERE kopo_plus_jusqu > now() AND statut = 'actif'")).rows[0].n;
       const mois = (await base_.query("SELECT COALESCE(sum(francs), 0)::int AS f, count(*)::int AS n FROM abonnements WHERE cree_le > now() - interval '30 days' AND annule_le IS NULL AND formule NOT IN ('essai', 'cadeau')")).rows[0];
       const activations = (await base_.query(`SELECT a.id::int AS id, a.formule, a.francs, a.jours, a.ref, a.jusqu, a.cree_le, a.annule_le, c.id AS compte, c.pseudo, c.numero
-        FROM abonnements a JOIN comptes c ON c.id = a.compte_id ORDER BY a.id DESC LIMIT 30`)).rows;
+        FROM abonnements a JOIN comptes c ON c.id = a.compte_id WHERE a.annule_le IS NULL AND a.jusqu > now() ORDER BY a.id DESC LIMIT 2000`)).rows;
       const essais30j = (await base_.query("SELECT count(*)::int AS n FROM abonnements WHERE formule = 'essai' AND cree_le > now() - interval '30 days'")).rows[0].n;
       const cadeaux30j = (await base_.query("SELECT count(*)::int AS n FROM abonnements WHERE formule = 'cadeau' AND annule_le IS NULL AND cree_le > now() - interval '30 days'")).rows[0].n;
       return { ...offre(), essaiJours: ESSAI_JOURS, actifs, francs30j: mois.f, activations30j: mois.n, essais30j, cadeaux30j, cadeauJoursMax: CADEAU_JOURS_MAX, activations };

@@ -2249,7 +2249,7 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
 
     const apres = (await api('/admin/api/abonnements', { jeton: adminJeton })).json;
     assert.strictEqual(apres.francs30j, avant.francs30j);
-    assert.ok(apres.activations.find((l) => l.id === mois.id).annule_le);
+    assert.ok(!apres.activations.find((l) => l.id === mois.id), 'une activation annulée sort de la liste');
     assert.strictEqual((await api('/api/moi', { jeton: a.jeton })).json.compte.kopoPlus, false);
     assert.ok((await api('/admin/api/journal', { jeton: adminJeton })).json.some((l) => l.action === 'abonnement:annule'));
   });
@@ -2296,7 +2296,10 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     await srv.base.query("UPDATE comptes SET kopo_plus_jusqu = now() - interval '1 day' WHERE id = $1", [a.compte.id]);
     await srv.base.query("UPDATE abonnements SET jusqu = now() - interval '1 day', cree_le = now() - interval '8 days' WHERE compte_id = $1 AND formule = 'cadeau'", [a.compte.id]);
     const paye = await api('/admin/api/abonnements/activer', { methode: 'POST', jeton: adminJeton, corps: { joueur: nom, formule: 'mois', message: 'MM-123' } });
-    const ligne = (await api('/admin/api/abonnements', { jeton: adminJeton })).json.activations.find((l) => l.compte === a.compte.id && l.formule === 'cadeau');
+    const liste = (await api('/admin/api/abonnements', { jeton: adminJeton })).json.activations;
+    assert.ok(!liste.find((l) => l.compte === a.compte.id && l.formule === 'cadeau'), 'un cadeau écoulé sort de la liste');
+    assert.ok(liste.find((l) => l.compte === a.compte.id && l.formule === 'mois'));
+    const ligne = (await srv.base.query("SELECT id FROM abonnements WHERE compte_id = $1 AND formule = 'cadeau'", [a.compte.id])).rows[0];
     const x = await api(`/admin/api/abonnements/${ligne.id}/annuler`, { methode: 'POST', jeton: adminJeton });
     assert.strictEqual(x.statut, 409);
     assert.strictEqual(new Date((await api('/api/moi', { jeton: a.jeton })).json.compte.kopoPlusJusqu).getTime(), new Date(paye.json.jusqu).getTime());
