@@ -178,16 +178,20 @@ function creerAbonnement(base_, env = process.env) {
       return { ok: true, joueurs: lignes.length, jours: n, ids: lignes.map((l) => l.id), cible: c.resume, message: msg };
     },
 
-    // Tableau de bord : annuler une activation (essai, erreur). Ses jours sont retirés de la date de fin (plus d'abonnement
-    // si elle est passée) et ses francs sortent du total. Une activation ne s'annule qu'une fois.
+    // Tableau de bord : annuler une activation (essai, erreur). Seuls ses jours pas encore écoulés sont retirés de la date
+    // de fin (plus d'abonnement si elle est passée) et ses francs sortent du total. Une activation ne s'annule qu'une fois.
+    // Une activation déjà écoulée (sa fin est passée) ne s'annule plus : sinon on retirerait des jours payés ensuite.
     async annuler(id) {
       const n = Math.trunc(Number(id));
       if (!(n > 0)) throw erreur('Activation inconnue.', 404);
       return base_.transaction(async (q) => {
-        const a = (await q.query('UPDATE abonnements SET annule_le = now() WHERE id = $1 AND annule_le IS NULL RETURNING compte_id, formule, francs, jours', [n])).rows[0];
+        const a = (await q.query('SELECT compte_id, formule, francs, jours, jusqu, jusqu <= now() AS ecoulee FROM abonnements WHERE id = $1 AND annule_le IS NULL FOR UPDATE', [n])).rows[0];
         if (!a) throw erreur('Activation introuvable ou déjà annulée.', 404);
-        const r = await q.query(`UPDATE comptes SET kopo_plus_jusqu = CASE WHEN kopo_plus_jusqu - make_interval(days => $2) > now()
-          THEN kopo_plus_jusqu - make_interval(days => $2) ELSE NULL END WHERE id = $1 RETURNING kopo_plus_jusqu, pseudo, numero`, [a.compte_id, a.jours]);
+        if (a.ecoulee) throw erreur('Cette activation est déjà écoulée : il n\'y a plus rien à annuler.', 409);
+        await q.query('UPDATE abonnements SET annule_le = now() WHERE id = $1', [n]);
+        // Ce qui reste de cette activation : ses jours, ou moins si une partie est déjà passée.
+        const r = await q.query(`UPDATE comptes SET kopo_plus_jusqu = CASE WHEN kopo_plus_jusqu - LEAST(make_interval(days => $2), $3::timestamptz - now()) > now()
+          THEN kopo_plus_jusqu - LEAST(make_interval(days => $2), $3::timestamptz - now()) ELSE NULL END WHERE id = $1 RETURNING kopo_plus_jusqu, pseudo, numero`, [a.compte_id, a.jours, a.jusqu]);
         const c = r.rows[0];
         return { ok: true, compte: a.compte_id, joueur: `${c.pseudo}#${c.numero}`, formule: a.formule, francs: a.francs, jusqu: c.kopo_plus_jusqu };
       });
@@ -218,12 +222,13 @@ function creerAbonnement(base_, env = process.env) {
       } catch { return false; }
     },
 
-    // Tableau de bord : formules, abonnés en cours, francs encaissés sur 30 jours, dernières activations.
+    // Tableau de bord : formules, abonnés en cours, francs encaissés sur 30 jours, activations en cours (ni annulées ni écoulées ;
+    // l'historique complet reste dans la table abonnements et au Journal).
     async resumeAdmin() {
       const actifs = (await base_.query("SELECT count(*)::int AS n FROM comptes WHERE kopo_plus_jusqu > now() AND statut = 'actif'")).rows[0].n;
       const mois = (await base_.query("SELECT COALESCE(sum(francs), 0)::int AS f, count(*)::int AS n FROM abonnements WHERE cree_le > now() - interval '30 days' AND annule_le IS NULL AND formule NOT IN ('essai', 'cadeau')")).rows[0];
       const activations = (await base_.query(`SELECT a.id::int AS id, a.formule, a.francs, a.jours, a.ref, a.jusqu, a.cree_le, a.annule_le, c.id AS compte, c.pseudo, c.numero
-        FROM abonnements a JOIN comptes c ON c.id = a.compte_id ORDER BY a.id DESC LIMIT 30`)).rows;
+        FROM abonnements a JOIN comptes c ON c.id = a.compte_id WHERE a.annule_le IS NULL AND a.jusqu > now() ORDER BY a.id DESC LIMIT 2000`)).rows;
       const essais30j = (await base_.query("SELECT count(*)::int AS n FROM abonnements WHERE formule = 'essai' AND cree_le > now() - interval '30 days'")).rows[0].n;
       const cadeaux30j = (await base_.query("SELECT count(*)::int AS n FROM abonnements WHERE formule = 'cadeau' AND annule_le IS NULL AND cree_le > now() - interval '30 days'")).rows[0].n;
       return { ...offre(), essaiJours: ESSAI_JOURS, actifs, francs30j: mois.f, activations30j: mois.n, essais30j, cadeaux30j, cadeauJoursMax: CADEAU_JOURS_MAX, activations };
