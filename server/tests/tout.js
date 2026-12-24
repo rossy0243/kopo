@@ -420,6 +420,8 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
       assert.strictEqual(sp.titre, 'MASANO', 'titre vide = celui du thème');
       assert.strictEqual(sp.sousTitre, 'Joyeux Noël, Kinshasa !');
       assert.strictEqual(sp.fond.length, 2);
+      assert.strictEqual(sp.duree, 3, 'durée minimale par défaut');
+      await assert.rejects(srv.reglages.ecrire('splash', { ...DEFAUTS.splash, duree: 12 }), /0 à 8/);
       // Programmé plus tard : envoyé quand même, avec son début (le téléphone l'affiche le moment venu).
       const demain = new Date(Date.now() + 864e5).toISOString();
       await srv.reglages.ecrire('splash', { actif: true, theme: 'nouvelAn', titre: 'BONNE 2027', sousTitre: '', symboles: '', debut: demain, fin: '' });

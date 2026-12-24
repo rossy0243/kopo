@@ -16,7 +16,8 @@ const DEFAUTS = {
   // Écran de chargement (splash) du site et des applis : un thème (couleurs, textes, symboles de départ) et des textes
   // qui le remplacent (vides = ceux du thème), entre debut et fin (instants ISO, facultatifs). Éteint = l'écran MASANO habituel.
   // Les joueurs le gardent sur le téléphone : il s'affiche dès l'ouverture suivante, avant même la réponse du serveur.
-  splash: { actif: false, theme: 'noel', titre: '', sousTitre: '', symboles: '', debut: '', fin: '' },
+  // duree : secondes pendant lesquelles l'écran reste affiché au moins (pour que les joueurs voient le thème).
+  splash: { actif: false, theme: 'noel', titre: '', sousTitre: '', symboles: '', debut: '', fin: '', duree: 3 },
   maintenance: { active: false, message: 'Masano est en maintenance. On revient très vite !' },
   versionMin: '1.0',
   // Applis mobiles (Flutter) : version minimale par plateforme (en dessous, l'API répond 426 « mets à jour »)
@@ -148,7 +149,9 @@ function verifierSplash(v) {
   if (sym.length > 6) err('Symboles : 6 au plus.');
   if (sym.some((x) => /[<>]/.test(x))) err('Symboles : les signes < et > ne sont pas acceptés.');
   const date = (x, nom) => { const t = String(x || '').trim(); if (!t) return ''; const d = new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(t) ? t + '+01:00' : t); if (isNaN(d)) err(`Date de ${nom} invalide.`); return d.toISOString(); };
-  const out = { actif: !!v.actif && v.actif !== '0', theme, titre, sousTitre, symboles: sym.join(''), debut: date(v.debut, 'début'), fin: date(v.fin, 'fin') };
+  const duree = v.duree === undefined || v.duree === null || v.duree === '' ? 3 : Number(v.duree);
+  if (!(Number.isInteger(duree) && duree >= 0 && duree <= 8)) err('Durée minimale : un nombre entier de 0 à 8 secondes.');
+  const out = { actif: !!v.actif && v.actif !== '0', theme, titre, sousTitre, symboles: sym.join(''), debut: date(v.debut, 'début'), fin: date(v.fin, 'fin'), duree };
   if (out.debut && out.fin && out.fin <= out.debut) err('La fin doit venir après le début.');
   return out;
 }
@@ -158,7 +161,7 @@ function splashPublic(s, maintenant = new Date()) {
   if (!s || !s.actif) return null;
   if (s.fin && maintenant.getTime() >= Date.parse(s.fin)) return null;
   const t = THEMES_SPLASH[s.theme] || THEMES_SPLASH.classique;
-  return { fond: t.fond, titre: s.titre || t.titre, sousTitre: s.sousTitre || t.sousTitre, symboles: symbolesSplash(s.symboles || t.symboles), debut: s.debut || null, fin: s.fin || null };
+  return { fond: t.fond, titre: s.titre || t.titre, sousTitre: s.sousTitre || t.sousTitre, symboles: symbolesSplash(s.symboles || t.symboles), debut: s.debut || null, fin: s.fin || null, duree: Number.isInteger(s.duree) ? s.duree : 3 };
 }
 const ANCIEN_MESSAGE_MAINTENANCE = 'Le Kopo est en maintenance. On revient très vite !';
 const MESSAGE_MAX = 40, MESSAGES_MAX = 40;

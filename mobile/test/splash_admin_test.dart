@@ -32,4 +32,13 @@ void main() {
     expect(find.text('MASANO'), findsOneWidget);
     expect(find.text('♠'), findsOneWidget);
   });
+
+  test('écran à thème : sa durée minimale est lue avec lui', () async {
+    SharedPreferences.setMockInitialValues({});
+    await Stock.init();
+    Stock.ecrire('kopo-splash', {'titre': 'MASANO', 'symboles': ['🎄'], 'duree': 5, 'debut': null, 'fin': null});
+    expect(app.splashPerso?['duree'], 5);
+    Stock.ecrire('kopo-splash', {'titre': 'MASANO', 'duree': 5, 'debut': null, 'fin': '2020-01-01T00:00:00.000Z'});
+    expect(app.splashPerso, isNull, reason: 'fini : pas de durée imposée');
+  });
 }

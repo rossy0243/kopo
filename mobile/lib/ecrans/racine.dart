@@ -210,7 +210,7 @@ class _SplashState extends State<Splash> with SingleTickerProviderStateMixin {
     final symboles = _symboles;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () { if (app.splashAttente) app.finirSplash(true); },
+      onTap: () { if (app.splashAttente) app.passerSplash(); },
       child: Container(
         decoration: BoxDecoration(gradient: RadialGradient(center: const Alignment(0, -0.1), radius: 1.1, colors: _fond)),
         child: Center(

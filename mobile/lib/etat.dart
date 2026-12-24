@@ -509,6 +509,7 @@ class App extends ChangeNotifier {
     vocal.coupes..clear()..addAll(((Stock.lire('kopo-micros-coupes') as List?) ?? const []).map((e) => e.toString()));
     suivi = null;
     Api.surMiseAJour = (store) { miseAJourStore = store ?? ''; maj(); };
+    splashAttente = false; _splashPret = false;
     _splash(74, 'Préparation de la table…');
     final debut = DateTime.now();
     final pret = Completer<bool>();
@@ -525,13 +526,21 @@ class App extends ChangeNotifier {
       ok = await Future.any([pret.future, Future.delayed(const Duration(milliseconds: 9500), () => false)]);
     }
     if (ecran != 'splash') return;
+    _splashPret = ok;
     _splash(100, 'Prêt !');
-    final reste = 1300 - DateTime.now().difference(debut).inMilliseconds;
+    // Au moins ~1,3 s, ou la durée réglée dans le tableau de bord pour un écran à thème (un toucher le passe).
+    final duree = splashPerso?['duree'];
+    final minimum = math.max(1300, (duree is num ? duree.clamp(0, 8) : 0) * 1000).toInt();
+    final reste = minimum - DateTime.now().difference(debut).inMilliseconds;
+    if (reste > 600) { splashAttente = true; maj(); }
     await Future.delayed(Duration(milliseconds: math.max(400, reste)));
     finirSplash(!ok);
   }
   /// Écran de chargement choisi dans le tableau de bord (gardé par la dernière config), s'il est dans ses dates.
   Map? get splashPerso => splashValide(Stock.lire('kopo-splash'), DateTime.now());
+  bool _splashPret = false;
+  /// Toucher pendant le splash (serveur qui se réveille, ou écran à thème) : on passe à l'accueil.
+  void passerSplash() => finirSplash(!_splashPret);
   void _splash(double p, String t) { splash = p; splashEtat = t; maj(); }
   void finirSplash(bool reveil) {
     if (ecran != 'splash') return;
