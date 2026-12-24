@@ -374,7 +374,7 @@ class _Recap extends StatelessWidget {
     final droite = <Widget>[
       Stack(children: [
         Btn.principal(moiOui ? 'Revanche acceptée, on attend les autres…' : oui.isNotEmpty ? 'Revanche ! (${oui.length} prêt${oui.length > 1 ? 's' : ''})' : 'Revanche',
-            icone: 'revanche', large: true, taille: 17, marge: const EdgeInsets.all(14), onTap: moiOui ? null : () { app.arreterSuiteAuto(); app.envoyer({'type': 'revanche'}); }),
+            icone: 'revanche', large: true, taille: 17, marge: const EdgeInsets.all(14), onTap: moiOui || app.actionEnCours ? null : () { app.arreterSuiteAuto(); app.envoyerUneFois({'type': 'revanche'}); }),
         if (rv != null && rv['resteMs'] is num && rv['totalMs'] is num)
           Positioned(left: 0, right: 0, bottom: 0, child: _Jauge(key: ValueKey('${rv['resteMs']}'), reste: (rv['resteMs'] as num).toInt(), total: (rv['totalMs'] as num).toInt())),
       ]),

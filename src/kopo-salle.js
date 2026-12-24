@@ -346,9 +346,12 @@
     if (!s.echeance || s.horloge() < s.echeance) return false;
     const j = m.joueurCourant;
     s.expirations[j] = (s.expirations[j] || 0) + 1;
-    const action = coupAutomatique(m, j);
+    // Un joueur qui a encore son Katapss ne le perd pas parce que son temps est écoulé (coupure réseau…) :
+    // le coup automatique l'annonce pour lui (décision du 24/12).
+    const katapss = m.katapss.includes(j);
+    const action = katapss ? { type: 'katapss', joueur: j } : coupAutomatique(m, j);
     if (!action) { armerChrono(s); return false; }
-    m.journal.push(`Temps écoulé pour ${j} : coup automatique.`);
+    m.journal.push(katapss ? `Temps écoulé pour ${j} : son Katapss est annoncé pour lui.` : `Temps écoulé pour ${j} : coup automatique.`);
     appliquer(s, action);
     return true;
   }

@@ -12,6 +12,7 @@ import '../commun/stickers.dart';
 import '../commun/stock.dart';
 import '../commun/theme.dart';
 import '../etat.dart';
+import '../reseau/api.dart';
 import '../fenetres/communes.dart';
 import 'accueil.dart';
 import 'partie.dart';
@@ -403,16 +404,24 @@ class _Maintenance extends StatelessWidget {
 
 class _MiseAJour extends StatelessWidget {
   const _MiseAJour();
+  static const _googlePlay = 'https://play.google.com/store/apps/details?id=com.masano.masano';
+  String get _lien {
+    final s = app.miseAJourStore ?? '';
+    if (s.isNotEmpty || Api.plateforme != 'android') return s;
+    return Api.store == 'play' ? _googlePlay : 'https://app.masano.online/'; // APK du site : la page de téléchargement
+  }
   @override
   Widget build(BuildContext context) => ColoredBox(
         color: const Color(0xE6060E18),
         child: Fenetre(titre: 'Mise à jour', enfants: [
           Text('Une nouvelle version de Masano est obligatoire pour continuer à jouer.', style: K.texte(16)),
           const Ecart(14),
-          Btn.principal('Mettre à jour', onTap: () {
-            final s = app.miseAJourStore;
-            if (s != null && s.isNotEmpty) launchUrl(Uri.parse(s), mode: LaunchMode.externalApplication);
-          }),
+          // Sans lien du store dans le tableau de bord : la fiche Google Play sur Android ; sur iPhone, on dit où aller
+          // (sinon le bouton ne ferait rien).
+          if (_lien.isNotEmpty)
+            Btn.principal('Mettre à jour', onTap: () => launchUrl(Uri.parse(_lien), mode: LaunchMode.externalApplication))
+          else
+            Text("Ouvre l'App Store, cherche Masano et touche « Mettre à jour ».", style: K.texte(15, couleur: K.brass)),
         ]),
       );
 }

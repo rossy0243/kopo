@@ -1,4 +1,4 @@
-// Inter (8) — moteur de règles (règlement v1.3 du 11/11/2026)
+// Inter (8) — moteur de règles (règlement v1.4)
 // Utilisable dans le navigateur (window.Inter8) et avec Node (require).
 // Indépendant du moteur de Kopo : aucun fichier de Kopo n'est touché.
 //
