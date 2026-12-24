@@ -2405,7 +2405,7 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     const a = await invite('StickA'), b = await invite('StickB'), c = await invite('StickC');
     const vide = (await api('/api/v1/stickers', { jeton: a.jeton })).json;
     assert.strictEqual(vide.actif, false); assert.strictEqual(vide.vente, false);
-    assert.strictEqual(vide.stickers.length, 21); assert.deepStrictEqual(vide.soldes, {});
+    assert.strictEqual(vide.stickers.length, 24); assert.deepStrictEqual(vide.soldes, {});
     // Le serveur et les dessins du jeu (src/kopo-stickers.js) connaissent les mêmes stickers.
     assert.deepStrictEqual(vide.stickers.map((x) => x.id), require('../../src/kopo-stickers.js').IDS);
     assert.deepStrictEqual(vide.packs.map((p) => p.id), ['emotions', 'coupsDurs', 'table', 'ambiance', 'supporters']);
@@ -2478,10 +2478,10 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     const acheter = (corps) => api('/api/v1/stickers/acheter', { methode: 'POST', jeton: j.jeton, corps });
     const E = (await api('/api/v1/stickers', { jeton: j.jeton })).json;
     assert.strictEqual(E.vente, false);
-    // Prix des packs : 6 stickers = 33 % de moins que 6 × 200 ; 2 stickers = 250 au lieu de 400 ; un pack d'un seul sticker ne se vend pas.
+    // Prix des packs : 6 stickers = 33 % de moins que 6 × 200 ; Ambiance (5 stickers, avec les danses) = 650 au lieu de 1 000 ; un pack d'un seul sticker ne se vend pas.
     assert.deepStrictEqual(E.offres.sticker.map((o) => [o.pieces, o.francs]), [[200, 500], [400, 1000]], 'pièces et francs au même taux');
     assert.deepStrictEqual(E.offres.packs.emotions.map((o) => [o.pieces, o.francs]), [[800, 2000], [1600, 4000]]);
-    assert.deepStrictEqual(E.offres.packs.ambiance.map((o) => [o.pieces, o.francs]), [[250, 600], [550, 1400]]);
+    assert.deepStrictEqual(E.offres.packs.ambiance.map((o) => [o.pieces, o.francs]), [[650, 1600], [1350, 3400]]);
     assert.deepStrictEqual(E.offres.packs.supporters, []);
     assert.strictEqual((await acheter({ sticker: 'ouf', offre: 0 })).statut, 403, 'vente éteinte');
     const r0 = (await api('/admin/api/reglages', { jeton: adminJeton })).json.stickers;

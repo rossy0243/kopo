@@ -28,6 +28,10 @@ const STICKERS = {
   byebye: { nom: 'Bye bye !', pack: 'table' },
   bravo: { nom: 'Bravo !', pack: 'table' },
   revanche: { nom: 'Revanche !', pack: 'table' },
+  // Troisième lot (validé le 24/12) : les danses, dans le pack Ambiance.
+  ndombolo: { nom: 'Ndombolo !', pack: 'ambiance' },
+  rumba: { nom: 'Rumba', pack: 'ambiance' },
+  essuie: { nom: 'Essuie-glace !', pack: 'ambiance' },
 };
 const PACKS = {
   emotions: { nom: 'Émotions' },
