@@ -13,6 +13,10 @@ const DEFAUTS = {
   annonce: { texte: '', active: false, debut: '', fin: '' },
   // Fenêtre « Nouveau » au premier lancement (annonce-competition.md) : éteinte tant qu'on n'ouvre pas la compétition.
   nouveaute: { bande: false },
+  // Écran de chargement (splash) du site et des applis : un thème (couleurs, textes, symboles de départ) et des textes
+  // qui le remplacent (vides = ceux du thème), entre debut et fin (instants ISO, facultatifs). Éteint = l'écran MASANO habituel.
+  // Les joueurs le gardent sur le téléphone : il s'affiche dès l'ouverture suivante, avant même la réponse du serveur.
+  splash: { actif: false, theme: 'noel', titre: '', sousTitre: '', symboles: '', debut: '', fin: '' },
   maintenance: { active: false, message: 'Masano est en maintenance. On revient très vite !' },
   versionMin: '1.0',
   // Applis mobiles (Flutter) : version minimale par plateforme (en dessous, l'API répond 426 « mets à jour »)
@@ -119,6 +123,42 @@ function versionPlusRecente(a, b) {
   const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
   for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; }
   return false;
+}
+// Thèmes de l'écran de chargement : fond (centre puis bord du dégradé), textes et symboles de départ.
+// Un thème ajouté ici arrive sur le site et dans les applis sans mise à jour (ils reçoivent les couleurs, pas le nom).
+const THEMES_SPLASH = {
+  classique: { nom: 'Classique (table bleue)', fond: ['#183252', '#08131f'], titre: 'MASANO', sousTitre: 'Kopo · Inter (8) · entre amis', symboles: '♠♥♦♣' },
+  noel: { nom: 'Noël (vert sapin)', fond: ['#1f5a36', '#0b1410'], titre: 'MASANO', sousTitre: 'Joyeux Noël !', symboles: '🎄🎁⭐🎅' },
+  nouvelAn: { nom: 'Nouvel An (nuit violette)', fond: ['#3b2a6b', '#0a0716'], titre: 'MASANO', sousTitre: 'Bonne année !', symboles: '🎆🥂✨🎉' },
+  fete: { nom: 'Fête (rouge et or)', fond: ['#6b1d24', '#140608'], titre: 'MASANO', sousTitre: 'C\'est la fête !', symboles: '🎉🔥⭐🎊' },
+};
+// Symboles d'un texte (un emoji composé compte pour un) : au plus 6, sans espaces.
+function symbolesSplash(t) {
+  const s = String(t || '').replace(/\s+/g, '');
+  const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter('fr', { granularity: 'grapheme' }).segment(s)].map((x) => x.segment) : Array.from(s);
+  return seg;
+}
+function verifierSplash(v) {
+  const err = (m) => { throw Object.assign(new Error(m), { statut: 400 }); };
+  const theme = String(v.theme || '');
+  if (!(theme in THEMES_SPLASH)) err('Thème de l\'écran de chargement inconnu.');
+  const texte = (x, max, nom) => { const t = String(x == null ? '' : x).replace(/\s+/g, ' ').trim(); if (/[<>]/.test(t)) err(`${nom} : les signes < et > ne sont pas acceptés.`); if (t.length > max) err(`${nom} : ${max} caractères au plus.`); return t; };
+  const titre = texte(v.titre, 14, 'Titre'), sousTitre = texte(v.sousTitre, 40, 'Sous-titre');
+  const sym = symbolesSplash(v.symboles);
+  if (sym.length > 6) err('Symboles : 6 au plus.');
+  if (sym.some((x) => /[<>]/.test(x))) err('Symboles : les signes < et > ne sont pas acceptés.');
+  const date = (x, nom) => { const t = String(x || '').trim(); if (!t) return ''; const d = new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(t) ? t + '+01:00' : t); if (isNaN(d)) err(`Date de ${nom} invalide.`); return d.toISOString(); };
+  const out = { actif: !!v.actif && v.actif !== '0', theme, titre, sousTitre, symboles: sym.join(''), debut: date(v.debut, 'début'), fin: date(v.fin, 'fin') };
+  if (out.debut && out.fin && out.fin <= out.debut) err('La fin doit venir après le début.');
+  return out;
+}
+// Ce que reçoivent le site et les applis (/api/config) : null = écran habituel. Un splash programmé plus tard est
+// envoyé quand même, avec ses dates : le téléphone le garde et l'affiche le moment venu, même sans réseau.
+function splashPublic(s, maintenant = new Date()) {
+  if (!s || !s.actif) return null;
+  if (s.fin && maintenant.getTime() >= Date.parse(s.fin)) return null;
+  const t = THEMES_SPLASH[s.theme] || THEMES_SPLASH.classique;
+  return { fond: t.fond, titre: s.titre || t.titre, sousTitre: s.sousTitre || t.sousTitre, symboles: symbolesSplash(s.symboles || t.symboles), debut: s.debut || null, fin: s.fin || null };
 }
 const ANCIEN_MESSAGE_MAINTENANCE = 'Le Kopo est en maintenance. On revient très vite !';
 const MESSAGE_MAX = 40, MESSAGES_MAX = 40;
@@ -372,7 +412,7 @@ function creerReglages(base) {
       cache = JSON.parse(JSON.stringify(DEFAUTS));
       for (const l of r.rows) if (l.cle in cache) cache[l.cle] = typeof l.valeur === 'string' ? JSON.parse(l.valeur) : l.valeur;
       // Réglages enregistrés avant l'ajout d'un champ (ex. gains.plafondJour) : le champ manquant prend sa valeur de départ.
-      for (const k of ['gains', 'annonce', 'robotsPublics', 'heuresPush', 'kopoPlus', 'suspects', 'limites', 'inscriptions', 'alertes', 'fleuve', 'achat']) {
+      for (const k of ['gains', 'annonce', 'robotsPublics', 'heuresPush', 'kopoPlus', 'suspects', 'limites', 'inscriptions', 'alertes', 'fleuve', 'achat', 'splash']) {
         if (cache[k] && typeof cache[k] === 'object' && !Array.isArray(cache[k])) cache[k] = { ...DEFAUTS[k], ...cache[k] };
       }
       if (cache.fleuveRecette) cache.fleuveRecette = require('./fleuve-generateur').completerRecette(cache.fleuveRecette);
@@ -456,6 +496,7 @@ function creerReglages(base) {
         valeur = { texte: String(valeur.texte || '').slice(0, 300), active: !!valeur.active, debut: date(valeur.debut, 'début'), fin: date(valeur.fin, 'fin') };
         if (valeur.debut && valeur.fin && valeur.fin <= valeur.debut) throw Object.assign(new Error('La fin doit venir après le début.'), { statut: 400 });
       }
+      if (cle === 'splash') valeur = verifierSplash(valeur);
       if (cle === 'rappels') valeur = Object.fromEntries(Object.keys(DEFAUTS.rappels).map((k) => [k, valeur[k] === false || valeur[k] === 0 || valeur[k] === '0' ? 0 : 1]));
       if (cle === 'robotsPublics') {
         const attente = entier(valeur.attente);
@@ -507,4 +548,4 @@ function creerReglages(base) {
   };
 }
 
-module.exports = { verifierWhatsapp, verifierRythme, verifierHeuresPush, heureDeSilence, verifierPushProgrammes, annonceVisible, verifierBornes, verifierTotauxCahier, totauxCahier, verifierCahier, evenementEnCours, verifierEvenement, verifierMobile, PLATEFORMES, verifierCommunautes, communautesPubliques, RESEAUX, verifierJeux, etatJeuPour, NOMS_JEUX, creerReglages, DEFAUTS, VERSION_APPLI, versionPlusRecente, verifierMessages, verifierLigue, verifierBande, DIVISIONS, MESSAGE_MAX };
+module.exports = { THEMES_SPLASH, verifierSplash, splashPublic, verifierWhatsapp, verifierRythme, verifierHeuresPush, heureDeSilence, verifierPushProgrammes, annonceVisible, verifierBornes, verifierTotauxCahier, totauxCahier, verifierCahier, evenementEnCours, verifierEvenement, verifierMobile, PLATEFORMES, verifierCommunautes, communautesPubliques, RESEAUX, verifierJeux, etatJeuPour, NOMS_JEUX, creerReglages, DEFAUTS, VERSION_APPLI, versionPlusRecente, verifierMessages, verifierLigue, verifierBande, DIVISIONS, MESSAGE_MAX };

@@ -1076,6 +1076,9 @@ const ROBOTS = [['faciles', 'Faciles'], ['normaux', 'Normaux'], ['forts', 'Forts
 const ETATS_JEU = [['ouvert', 'Ouvert à tous'], ['testeurs', 'Testeurs seulement'], ['maintenance', 'En maintenance']];
 const CARTES_CAHIER = [['X', 'Joker'], ['A', 'As'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6'], ['7', '7'], ['8', '8'], ['9', '9'], ['10', '10'], ['V', 'Valet'], ['D', 'Dame'], ['R', 'Roi']];
 const sec = (min, max) => ({ t: 'n', u: 's', min, max, pas: 0.1 });
+// Thèmes de l'écran de chargement : remplis à l'ouverture des Réglages (GET /reglages/themes-splash).
+const CHOIX_THEMES_SPLASH = [];
+let THEMES_SPLASH = {};
 const ONGLETS_REGLAGES = [
   { id: 'acces', titre: 'Accès et versions', sections: [
     { titre: 'Maintenance', aide: 'Jeu fermé : plus personne n\'entre, les parties en cours vont au bout.', champs: [
@@ -1264,6 +1267,16 @@ const ONGLETS_REGLAGES = [
       { c: 'evenement.bonus', l: 'Bonus du jour', t: 'n', u: '×', min: 1, max: 5, pas: 0.5 }] },
     { titre: 'Cadeau à tous les joueurs', cadeau: true, champs: [] },
   ] },
+  { id: 'splash', titre: 'Écran de chargement', nouveau: true, cote: 'splash', sections: [
+    { titre: 'Écran de chargement (splash)', aide: 'L\'écran MASANO avec la barre de chargement, sur le site et dans l\'appli. Les joueurs le voient à l\'ouverture suivante : le téléphone le garde dès qu\'il a parlé au serveur. Applis : à partir de la version 1.0.6.', champs: [
+      { c: 'splash.actif', l: 'Écran personnalisé', a: 'Éteint : l\'écran MASANO habituel.', t: 'b', nouveau: true },
+      { c: 'splash.theme', l: 'Thème', a: 'Couleurs du fond, et textes et symboles quand les champs ci-dessous sont vides.', t: 'choix', o: CHOIX_THEMES_SPLASH, nouveau: true },
+      { c: 'splash.titre', l: 'Titre', a: '14 caractères au plus. Vide = celui du thème.', t: 'texte', ph: 'MASANO', nouveau: true },
+      { c: 'splash.sousTitre', l: 'Sous-titre', a: '40 caractères au plus. Vide = celui du thème.', t: 'texte', ph: 'Joyeux Noël !', large: true, nouveau: true },
+      { c: 'splash.symboles', l: 'Symboles', a: '6 au plus, collés (cartes ou emojis, ex. ♠♥♦♣ ou 🎄🎁⭐). Vide = ceux du thème.', t: 'texte', ph: 'ceux du thème', nouveau: true },
+      { c: 'splash.debut', l: 'À partir du', a: 'Vide = tout de suite.', t: 'date', nouveau: true },
+      { c: 'splash.fin', l: 'Jusqu\'au', a: 'Vide = sans fin. Après, retour à l\'écran habituel.', t: 'date', nouveau: true }] },
+  ] },
   { id: 'chat', titre: 'Chat et communauté', sections: [
     { titre: 'Messages du chat en partie', aide: 'Un message par ligne (40 caractères, 40 messages au plus). Les joueurs ne peuvent envoyer que ceux-là, dans cet ordre.', champs: [
       { c: 'messagesRapides', l: 'Messages', t: 'zone', large: true }] },
@@ -1306,7 +1319,10 @@ const egal = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 let reglagesEnCours = null; // l'écran Réglages ouvert : { modifs() } pour prévenir avant de quitter
 
 afficher.reglages = async function reglages(onglet) {
-  const [r, defauts] = await Promise.all([api('/reglages'), api('/reglages/defauts')]);
+  const [r, defauts, themes] = await Promise.all([api('/reglages'), api('/reglages/defauts'), api('/reglages/themes-splash').catch(() => ({}))]);
+  THEMES_SPLASH = themes || {};
+  CHOIX_THEMES_SPLASH.splice(0, CHOIX_THEMES_SPLASH.length, ...Object.entries(THEMES_SPLASH).map(([k, t]) => [k, t.nom]));
+  if (!r.splash) r.splash = JSON.parse(JSON.stringify(defauts.splash || {}));
   // Valeurs de départ des bouquets : la liste du serveur (bouquets.js) quand le réglage n'a jamais été enregistré.
   if (!r.bouquets || !Array.isArray(r.bouquets.bouquets)) r.bouquets = { bouquets: [] };
   if (!defauts.bouquets || !Array.isArray(defauts.bouquets.bouquets)) defauts.bouquets = { bouquets: [] };
@@ -1348,6 +1364,28 @@ afficher.reglages = async function reglages(onglet) {
     if (s.bouquets) corps += `<div class="ligne">${nbBouquets() < 8 ? '<button class="btn" id="btnAjoutBouquet">+ Ajouter un bouquet</button>' : ''}${nbBouquets() > 1 ? '<button class="btn" id="btnRetraitBouquet">Retirer le dernier</button>' : ''}</div>`;
     return `<div class="carte"><h3>${esc(s.titre)}</h3>${s.aide ? `<p class="muted" style="margin:-4px 0 6px;font-size:13px">${esc(s.aide)}</p>` : ''}${corps}</div>`;
   }
+  const cote = (quoi) => (quoi === 'splash' ? coteSplash() : coteRythme());
+  // Colonne de droite de « Écran de chargement » : aperçu de ce que les joueurs verront, et quand.
+  function coteSplash() {
+    const sp = brouillon.splash || {}, t = THEMES_SPLASH[sp.theme] || THEMES_SPLASH.classique || { fond: ['#183252', '#08131f'], titre: 'MASANO', sousTitre: '', symboles: '' };
+    const base = THEMES_SPLASH.classique || t;
+    const vu = sp.actif ? { fond: t.fond, titre: sp.titre || t.titre, sous: sp.sousTitre || t.sousTitre, sym: sp.symboles || t.symboles } : { fond: base.fond, titre: base.titre, sous: base.sousTitre, sym: base.symboles };
+    const syms = (typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter('fr', { granularity: 'grapheme' }).segment(String(vu.sym).replace(/\s+/g, ''))].map((x) => x.segment) : Array.from(String(vu.sym))).slice(0, 6);
+    const maintenant = Date.now();
+    const date = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Africa/Kinshasa' });
+    let quand;
+    if (!sp.actif) quand = 'Éteint : les joueurs voient l\'écran habituel (ci-dessus).';
+    else if (sp.fin && Date.parse(sp.fin) <= maintenant) quand = 'La date de fin est passée : les joueurs voient l\'écran habituel.';
+    else quand = (sp.debut && Date.parse(sp.debut) > maintenant ? 'À partir du ' + date(sp.debut) : 'Dès maintenant') + (sp.fin ? ', jusqu\'au ' + date(sp.fin) : ', sans fin') + ' (heure de Kinshasa).';
+    return `<div class="carte cote"><h3>Aperçu</h3>
+      <div style="aspect-ratio:9/16;max-width:220px;margin:4px auto 10px;border-radius:18px;overflow:hidden;display:grid;place-items:center;align-content:center;gap:8px;background:radial-gradient(ellipse at 50% 45%, ${esc(vu.fond[0])}, ${esc(vu.fond[1])} 75%);box-shadow:0 4px 14px rgba(0,0,0,.25)">
+        <div style="font:700 34px/1 'Bebas Neue',Impact,sans-serif;letter-spacing:.12em;padding-left:.12em;color:#e2b04a">${esc(vu.titre)}</div>
+        <div style="display:flex;gap:10px;font-size:20px;color:#eef2f7">${syms.map((x) => `<span style="color:${x === '♥' || x === '♦' ? '#ef6b5f' : '#eef2f7'}">${esc(x)}</span>`).join('')}</div>
+        <div style="color:#9fb2c8;letter-spacing:2px;text-transform:uppercase;font-size:9px;text-align:center;padding:0 10px">${esc(vu.sous)}</div>
+        <div style="width:60%;height:4px;border-radius:99px;background:rgba(255,255,255,.08);margin-top:8px"><i style="display:block;height:100%;width:60%;border-radius:inherit;background:#e2b04a"></i></div>
+      </div>
+      <div class="note">${esc(quand)}</div></div>`;
+  }
   // Colonne de droite de « Rythme des parties » : ce que les joueurs attendent, hors coups.
   function coteRythme() {
     const k = brouillon.rythme.kopo, ko = origine.rythme.kopo, i = brouillon.rythme.inter8, io = origine.rythme.inter8;
@@ -1368,7 +1406,7 @@ afficher.reglages = async function reglages(onglet) {
       contenu = trouves.length ? ONGLETS_REGLAGES.filter((o) => trouves.some((ch) => ch.onglet === o.id)).map((o) => `<div class="carte"><h3>${esc(o.titre)}</h3>${trouves.filter((ch) => ch.onglet === o.id).map(champ).join('')}</div>`).join('')
         : `<p class="muted">Aucun réglage ne correspond à « ${esc(recherche)} ».</p>`;
     } else {
-      contenu = ong.cote === 'rythme' ? `<div class="reg-grille"><div>${ong.sections.map((s) => section(s, ong)).join('')}</div><div>${coteRythme()}</div></div>` : ong.sections.map((s) => section(s, ong)).join('');
+      contenu = ong.cote ? `<div class="reg-grille"><div>${ong.sections.map((s) => section(s, ong)).join('')}</div><div>${cote(ong.cote)}</div></div>` : ong.sections.map((s) => section(s, ong)).join('');
     }
     $('#contenu').innerHTML = `<div class="tete"><div><h2>${page === 'annonces' ? 'Annonces et événements' : 'Réglages du jeu'}</h2><div class="sous">Appliqués tout de suite, sans mise à jour de l'appli. Chaque changement est noté au Journal, avec l'ancienne valeur.</div></div><span class="esp"></span>
         <input type="search" class="recherche" id="rechercheReglage" placeholder="Chercher un réglage (ex. robots, bonus)" value="${esc(recherche)}" aria-label="Chercher un réglage"></div>
@@ -1385,7 +1423,8 @@ afficher.reglages = async function reglages(onglet) {
     majEnCours = true;
     try { el.outerHTML = champ(ch); } finally { majEnCours = false; }
     lierChamp($('#contenu').querySelector(`[data-champ="${c}"]`));
-    if (ouvert === 'rythme' && !recherche) { const cote = $('#contenu').querySelector('.cote'); if (cote) cote.outerHTML = coteRythme(); }
+    const ongOuvert = ONGLETS_REGLAGES.find((o) => o.id === ouvert);
+    if (ongOuvert && ongOuvert.cote && !recherche) { const c = $('#contenu').querySelector('.cote'); if (c) c.outerHTML = cote(ongOuvert.cote); }
     const modTab = new Set(modifs().map((x) => x.onglet));
     $('#contenu').querySelectorAll('[data-onglet]').forEach((b) => { const pt = b.querySelector('.pt'); if (modTab.has(b.dataset.onglet) && !pt) b.insertAdjacentHTML('beforeend', '<span class="pt" title="changements non enregistrés"></span>'); if (!modTab.has(b.dataset.onglet) && pt) pt.remove(); });
     barre();

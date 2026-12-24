@@ -418,6 +418,8 @@ class App extends ChangeNotifier {
       if (c is Map) {
         config = c.cast<String, dynamic>();
         if (c.containsKey('fleuveLance')) Stock.ecrire('kopo-fleuve-lance', c['fleuveLance']);
+        // Écran de chargement de l'admin, pour l'ouverture suivante (null = l'écran habituel).
+        if (c.containsKey('splash')) { if (c['splash'] is Map) { Stock.ecrire('kopo-splash', c['splash']); } else { Stock.effacer('kopo-splash'); } }
         messagesServeur();
         maj();
       }
@@ -528,6 +530,8 @@ class App extends ChangeNotifier {
     await Future.delayed(Duration(milliseconds: math.max(400, reste)));
     finirSplash(!ok);
   }
+  /// Écran de chargement choisi dans le tableau de bord (gardé par la dernière config), s'il est dans ses dates.
+  Map? get splashPerso => splashValide(Stock.lire('kopo-splash'), DateTime.now());
   void _splash(double p, String t) { splash = p; splashEtat = t; maj(); }
   void finirSplash(bool reveil) {
     if (ecran != 'splash') return;
@@ -1540,3 +1544,12 @@ class App extends ChangeNotifier {
 }
 
 final app = App.i;
+
+/// Écran de chargement gardé : montré seulement entre debut et fin (instants ISO, facultatifs).
+Map? splashValide(dynamic sp, DateTime maintenant) {
+  if (sp is! Map) return null;
+  final d = DateTime.tryParse('${sp['debut'] ?? ''}'), f = DateTime.tryParse('${sp['fin'] ?? ''}');
+  if (d != null && maintenant.isBefore(d)) return null;
+  if (f != null && !maintenant.isBefore(f)) return null;
+  return sp;
+}

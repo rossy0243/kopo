@@ -518,6 +518,8 @@ function routesAdmin({ base, auth, comptes, reglages, ligue, parcours, parrainag
   r.get('/journal', enveloppe(async (req, res) => res.json(n((await base.query('SELECT * FROM journal_admin ORDER BY id DESC LIMIT 300')).rows))));
   // Valeurs de départ des réglages (bouton « rétablir » de l'onglet Réglages).
   r.get('/reglages/defauts', (req, res) => res.json(require('./reglages').DEFAUTS));
+  // Thèmes de l'écran de chargement (liste et aperçu de l'onglet « Écran de chargement »).
+  r.get('/reglages/themes-splash', (req, res) => res.json(require('./reglages').THEMES_SPLASH));
 
   return r;
 }

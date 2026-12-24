@@ -2,7 +2,7 @@
 'use strict';
 const express = require('express');
 const { DEBLOCAGE, MISE_JOUEURS_MIN } = require('./salle-kopo');
-const { etatJeuPour, NOMS_JEUX, communautesPubliques, versionPlusRecente, PLATEFORMES, evenementEnCours, totauxCahier, annonceVisible } = require('./reglages');
+const { etatJeuPour, NOMS_JEUX, communautesPubliques, versionPlusRecente, PLATEFORMES, evenementEnCours, totauxCahier, annonceVisible, splashPublic } = require('./reglages');
 // Texte de l'annonce d'un événement : « 🎉 Week-end doré : pièces x2 sur les tables gratuites et bonus du jour x2, jusqu'à dimanche 22 h. »
 const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 function texteEvenement(ev) {
@@ -105,6 +105,9 @@ function routesJoueurs({ base, auth, comptes, reglages, ligue, social, parcours,
       // les affichent tels quels, une page ajoutée ou renommée apparaît sans mise à jour.
       liens: { site, conditions: site + 'legal/conditions.html', confidentialite: site + 'legal/confidentialite.html', support: env.SUPPORT_URL || null,
         pages: legal ? legal.liens(site) : [{ cle: 'conditions', titre: "Conditions d'utilisation", lien: site + 'legal/conditions.html' }, { cle: 'confidentialite', titre: 'Politique de confidentialité', lien: site + 'legal/confidentialite.html' }] },
+      // Écran de chargement choisi dans le tableau de bord (null = l'écran habituel) : gardé par le site et les applis
+      // pour l'ouverture suivante, montré seulement entre debut et fin.
+      splash: splashPublic(t.splash),
       push: { web: !!(push && push.cle()), natif: !!(push && push.fcmActif && push.fcmActif()) },
     });
   }));
