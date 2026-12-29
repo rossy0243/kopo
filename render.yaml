@@ -65,7 +65,7 @@ services:
   - type: web
     name: kopo
     runtime: static
-    buildCommand: node build.js && rm -rf _site && mkdir _site && cp -r index.html manifest.webmanifest sw.js icons legal .well-known _site/ && cp -r _partage/. _site/
+    buildCommand: node build.js && rm -rf _site && mkdir _site && cp -r index.html favicon.ico manifest.webmanifest sw.js icons legal .well-known _site/ && cp -r _partage/. _site/
     staticPublishPath: _site
     autoDeploy: true
     envVars:
