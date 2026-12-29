@@ -225,8 +225,9 @@ function candidat(fleuve, numero, recette, rng, familles) {
   const e = { fleuve, numero, bief, jeu, joueurs, objectif: o, famille: OBJECTIFS[type].famille, pieges, escale };
   return { ...e, graine: graineJouable(e, rng) };
 }
-// Une donne où la finale peut se gagner (Kopo : fleuve-donne.js) : sans elle, gagner la partie, et la 3e étoile qui
-// en dépend, ne viendraient que d'une erreur des robots. Environ 4 donnes sur 10 conviennent : 200 tirages suffisent.
+// Une donne où la finale peut se gagner (fleuve-donne.js) : sans elle, gagner la partie, et la 3e étoile qui en
+// dépend, ne viendraient que d'une erreur des robots. Environ 4 donnes sur 10 conviennent au Kopo, 1 sur 2 à
+// l'Inter (8) : 200 tirages suffisent.
 function graineJouable(e, rng) {
   let g = 0;
   for (let k = 0; k < 200; k++) { g = Math.floor(rng() * 4294967296) >>> 0; if (finaleOk({ ...e, graine: g })) return g; }

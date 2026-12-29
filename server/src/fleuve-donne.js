@@ -1,4 +1,4 @@
-// Le Fleuve, Kopo : la finale d'une étape doit pouvoir se gagner.
+// Le Fleuve, Kopo et Inter (8) : la finale d'une étape doit pouvoir se gagner.
 // La donne d'une étape est fixe (graine) : à chaque manche, le joueur reçoit toujours les mêmes 4 cartes, et son
 // adversaire de la finale aussi, quel que soit le robot qui a survécu. Une donne peut donc rendre la finale perdue
 // d'avance : quoi que joue le joueur, un adversaire qui joue bien sort le premier. Ici, on résout la finale coup par
@@ -6,6 +6,9 @@
 'use strict';
 const K = require('../../moteur/kopo-moteur.js');
 const SK = require('../../src/kopo-salle.js');
+const I = require('../../moteur/inter8-moteur.js');
+const RI = require('../../moteur/inter8-robots.js');
+const SI = require('../../src/inter8-salle.js');
 
 const MOI = 'moi', ADV = 'adv';
 const cle = (m) => [m.mains[MOI].slice().sort().join(','), m.mains[ADV].slice().sort().join(','), m.phase, m.joueurCourant,
@@ -53,12 +56,78 @@ function finaleDe(etape) {
   return { mains, ouvreurs: [...ouvreurs] };
 }
 
-// L'étape laisse-t-elle la finale gagnable, quel que soit le robot qui l'atteint ? (Inter (8) : la pioche change
-// les mains, rien à vérifier ici.)
+// Inter (8) : la donne est fixe aussi, pioche comprise (mêmes 4 cartes, mêmes cartes piochées dans le même ordre,
+// même remélange). Contre des robots forts, le duel final se rejoue donc presque à l'identique : sur certaines
+// donnes, une seule façon de jouer le gagne, ou aucune, et le joueur perd la finale à chaque essai (vu au Niger,
+// étape 25). La pioche rend le calcul exact trop long : on fait jouer le duel par des joueurs de styles différents
+// (robots faciles, normaux, forts, et coups au hasard) contre un robot fort (le pire cas), et la donne convient si
+// assez de ces parties sont gagnées, quel que soit celui qui ouvre. Annonces : toujours faites (pas d'amende).
+const STYLES_DUEL = [...['faciles', 'normaux', 'forts'].flatMap((n) => [1, 10, 20].map((f) => ({ n, f }))), { hasard: true }];
+const PARTIES_PAR_STYLE = 6;
+const DUEL_MIN = 0.2; // part des duels gagnés qu'il faut au moins (environ une donne sur deux convient)
+const ADV_DUEL = { n: 'forts', f: 20 };
+
+// Les duels possibles d'une étape de l'Inter (8) : un par ouvreur (le joueur ou le robot), selon le robot qui a survécu.
+function duelsInter8(etape) {
+  const J = Math.min(SI.MAX, Math.max(2, etape.joueurs));
+  const ordre = [MOI].concat([...Array(J - 1)].map((_, i) => 'robot-' + (i + 1)));
+  const p = etape.pieges || [];
+  const mode = p.includes('delire') ? 'delire' : 'simple';
+  const vus = new Map();
+  for (const r of ordre.slice(1)) {
+    const s = { donne: { graine: etape.graine >>> 0, ordre, dernier: p.includes('dernier') ? MOI : undefined }, restants: [MOI, r], numeroManche: J - 2, nulles: 0, paquets: I.nombrePaquets(mode) };
+    const d = SI.placerDonne(s);
+    const ouvreur = d.premier === MOI ? 'moi' : 'adv';
+    if (!vus.has(ouvreur)) vus.set(ouvreur, { ...d, ouvreur, mode, jRetour: p.includes('jretour') });
+  }
+  return [...vus.values()];
+}
+
+// Un duel joué jusqu'au bout. Renvoie true (le joueur sort le premier), false (perdu) ou null (manche nulle).
+function jouerDuelInter8(d, style, rng) {
+  const m = I.nouvelleManche(d.sieges, d.mains, d.pioche, d.premier, { mode: d.mode, jRetour: d.jRetour, graine: d.graine });
+  for (let k = 0; k < 3000 && m.phase === 'jeu'; k++) {
+    for (const j of m.enJeu.slice()) if (m.phase === 'jeu' && I.actionsPossibles(m, j).some((a) => a.type === 'annoncer')) I.jouer(m, { type: 'annoncer', joueur: j });
+    if (m.phase !== 'jeu') break;
+    const j = m.joueurCourant;
+    const actions = I.actionsPossibles(m, j).filter((a) => a.type !== 'annoncer' && a.type !== 'contester');
+    if (!actions.length) break;
+    let a;
+    if (j === MOI && style.hasard) a = actions[Math.floor(rng() * actions.length)];
+    else {
+      const qui = j === MOI ? style : ADV_DUEL;
+      a = RI.choixRobot(m, j, qui.n, qui.f, rng);
+      if (!a || a.type === 'annoncer' || a.type === 'contester') a = actions.find((x) => x.type !== 'jouer') || actions[0];
+    }
+    I.jouer(m, a);
+  }
+  return m.phase === 'terminee' ? m.elimine !== MOI : null;
+}
+
+// Part des duels gagnés par les différents styles, pour le pire ouvreur (de 0 à 1). Toujours le même résultat
+// pour une même étape (le hasard vient de la graine).
+function duelInter8(etape) {
+  let pire = 1;
+  for (const d of duelsInter8(etape)) {
+    const rng = I.hasard(((etape.graine >>> 0) ^ 0x5ad1e7) >>> 0 || 1);
+    let gagnes = 0, joues = 0;
+    for (const st of STYLES_DUEL) for (let i = 0; i < PARTIES_PAR_STYLE; i++) {
+      const r = jouerDuelInter8(d, st, rng);
+      if (r === null) continue;
+      joues++;
+      if (r) gagnes++;
+    }
+    pire = Math.min(pire, joues ? gagnes / joues : 0);
+  }
+  return pire;
+}
+
+// L'étape laisse-t-elle la finale gagnable, quel que soit le robot qui l'atteint ?
 function finaleOk(etape) {
+  if (etape.jeu === 'inter8') return duelInter8(etape) >= DUEL_MIN;
   if (etape.jeu !== 'kopo') return true;
   const f = finaleDe(etape);
   return f.ouvreurs.every((o) => finaleGagnable(f.mains, o));
 }
 
-module.exports = { finaleGagnable, finaleDe, finaleOk };
+module.exports = { finaleGagnable, finaleDe, finaleOk, duelInter8, DUEL_MIN };

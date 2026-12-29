@@ -2754,7 +2754,7 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
   const FG = require('../src/fleuve-generateur');
   const regF = (cle, valeur) => api('/admin/api/reglages/' + cle, { methode: 'PUT', jeton: adminJeton, corps: { valeur } });
   const recetteRapide = { ...FG.RECETTE_DEFAUT, simulations: 20, calibrage: 10, essais: 1 };
-  await test('Fleuve : villes vraies puis retour, étoiles, seuils toujours atteignables', () => {
+  await test('Fleuve : villes vraies puis retour, étoiles, seuils toujours atteignables', async () => {
     const { villeDe, VILLES } = require('../src/fleuve');
     assert.strictEqual(villeDe('congo', 1), 'Banana');
     assert.strictEqual(villeDe('congo', 5), 'Kinshasa');
@@ -2781,6 +2781,19 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.strictEqual(FD.finaleGagnable({ moi: ['10P', '9P', '10C', '9C'], adv: ['2P', '3P', '2C', '3C'] }, 'adv'), true);
     assert.strictEqual(FD.finaleGagnable({ moi: ['2P', '3P', '4P', '5P'], adv: ['10P', '9P', '10C', '9C'] }, 'adv'), true, 'Katapss');
     for (let n = 1; n <= 20; n++) assert.ok(FD.finaleOk(FG.candidat('congo', n, FG.RECETTE_DEFAUT, require('../../moteur/kopo-moteur.js').hasard(n), [])), 'finale gagnable, étape ' + n);
+    // Inter (8) : donne fixe, pioche comprise. Un duel que presque aucune façon de jouer ne gagne contre un robot fort
+    // est refusé ; la fabrication et la réparation ne gardent que des duels gagnables (Niger, étape 25).
+    for (let n = 21; n <= 30; n++) {
+      const c = FG.candidat('niger', n, FG.RECETTE_DEFAUT, require('../../moteur/kopo-moteur.js').hasard(n), []);
+      assert.ok(FD.duelInter8(c) >= FD.DUEL_MIN, 'duel gagnable, Niger étape ' + n);
+      assert.strictEqual(FD.duelInter8(c), FD.duelInter8({ ...c }), 'même verdict à chaque fois');
+    }
+    let figee = 1;
+    while (FD.finaleOk({ jeu: 'inter8', joueurs: 4, pieges: [], graine: figee })) figee++;
+    assert.ok(FD.duelInter8({ jeu: 'inter8', joueurs: 4, pieges: [], graine: figee }) < FD.DUEL_MIN);
+    const reparee = await FG.reparerFinale({ fleuve: 'niger', numero: 25, bief: 1, jeu: 'inter8', joueurs: 4, objectif: { type: 'gagner' }, famille: 'gagner', pieges: [], escale: false, graine: figee, d: 30 }, recetteRapide);
+    assert.ok(reparee && reparee.graine !== figee && FD.finaleOk(reparee), 'Niger : nouvelle donne gagnable');
+    assert.strictEqual(reparee.objectif.type, 'gagner', 'même objectif');
     // Quand les essais réussis font les meilleurs scores (cas courant au Kopo), rien ne change.
     const bon = [...Array(50)].map((_, i) => ({ reussi: i >= 25, score: i }));
     assert.deepStrictEqual(FG.seuilsDe(bon), FG.seuilsDe(bon.map((r) => ({ score: r.score }))));
