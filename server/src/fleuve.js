@@ -574,13 +574,14 @@ function creerFleuve(base, reglages, comptes, social = null) {
       return { faites, etoiles };
     },
 
-    // Au démarrage (index.js) : une étape de Kopo dont la finale est perdue d'avance (donne fixe où un adversaire qui
-    // joue bien sort toujours le premier) reçoit une nouvelle donne gagnable, des robots recalibrés et de nouveaux
-    // seuils. Sa version monte (c'est une autre donne) ; les étoiles déjà gagnées restent.
+    // Au démarrage (index.js) : une étape dont la finale est perdue d'avance (donne fixe où un adversaire qui joue
+    // bien sort toujours le premier ; à l'Inter (8), duel que presque aucune façon de jouer ne gagne) reçoit une
+    // nouvelle donne gagnable, des robots recalibrés et de nouveaux seuils. Sa version monte (c'est une autre
+    // donne) ; les étoiles déjà gagnées restent.
     async reparerFinales() {
       const rec = recette();
       const l = (await base.query('SELECT fleuve, numero, recette, version FROM fleuve_etapes ORDER BY fleuve, numero')).rows
-        .filter((x) => G.FLEUVES[x.fleuve] === 'kopo');
+        .filter((x) => G.FLEUVES[x.fleuve]);
       let faites = 0;
       for (const x of l) {
         const e = recetteDe(x);
