@@ -1,6 +1,8 @@
 // Micro des abonnés Kopo+ : seuls les abonnés parlent et s'entendent, comme sur le site (src/source.html, « vocal »).
 // La voix passe par un serveur LiveKit ; le serveur du jeu donne l'accès au salon vocal de la table seulement à un
 // abonné assis (message « vocal »). Un non-abonné qui touche le micro voit l'invitation à s'abonner, avec les prix.
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
@@ -20,6 +22,15 @@ class Vocal {
   /// « Couper le micro des autres » : le même réglage que dans les Paramètres (gardé sur le téléphone).
   void Function(bool coupe)? garderSonCoupe;
   Vocal({required this.envoyer, required this.maj, required this.toast});
+
+  /// LiveKit compte chaque minute de chaque joueur connecté au salon vocal, même seul ou téléphone en poche : le quota
+  /// du mois partait vite. Le micro se coupe donc tout seul après 2 minutes sans autre abonné en vocal, ou 1 minute
+  /// en arrière-plan ; un toucher sur le micro le rouvre. Comme sur le site (src/source.html).
+  static const seulMax = Duration(minutes: 2), fondMax = Duration(minutes: 1);
+  Timer? _seul, _fond;
+
+  /// « connection minutes limit exceeded » (429) : minutes du mois épuisées, le micro est en pause pour tout le monde.
+  static bool estQuota(Object e) => RegExp(r'limit exceeded|\b429\b', caseSensitive: false).hasMatch(e.toString());
 
   lk.Room? _salle;
   lk.EventsListener<lk.RoomEvent>? _ecoute;
@@ -85,6 +96,8 @@ class Vocal {
     ecoute
       ..on<lk.ActiveSpeakersChangedEvent>((e) => parleurs = e.speakers.map((p) => p.identity).toSet())
       ..on<lk.TrackSubscribedEvent>((e) { if (entendPas(e.participant.identity)) e.publication.disable(); })
+      ..on<lk.ParticipantConnectedEvent>((_) => _suivreSeul())
+      ..on<lk.ParticipantDisconnectedEvent>((_) => _suivreSeul())
       ..on<lk.RoomDisconnectedEvent>((_) {
         if (_salle != salle) return;
         _salle = null; actif = false; muet = true; parleurs = {};
@@ -94,12 +107,14 @@ class Vocal {
       await salle.connect(d['url'].toString(), d['jeton'].toString());
     } catch (e) {
       if (_salle == salle) _salle = null;
+      if (estQuota(e)) { toast('Le micro est en pause pour le moment. Réessaie plus tard.', 'info'); return; }
       final r = e.toString();
       toast('Micro : connexion au salon vocal impossible. (${r.length > 90 ? r.substring(0, 90) : r})', 'echec');
       return;
     }
     if (_salle != salle) { await salle.disconnect(); return; }
     actif = true; parler = d['parler'] == true; muet = true; coupeHote = d['coupeHote'] == true;
+    _suivreSeul();
     if (parler) {
       try { await salle.localParticipant?.setMicrophoneEnabled(true); muet = false; }
       catch (_) { toast('Micro non autorisé : tu entends les autres abonnés mais ils ne t\'entendent pas.', 'alerte'); }
@@ -175,9 +190,36 @@ class Vocal {
     toast(coupe ? "Tu n'entends plus $n. Les autres l'entendent toujours." : 'Tu entends de nouveau $n.', 'info');
   }
 
+  /// Seul dans le salon vocal (aucun autre abonné connecté) : coupé au bout de 2 minutes.
+  void _suivreSeul() {
+    final s = _salle;
+    if (s == null || s.remoteParticipants.isNotEmpty) { _seul?.cancel(); _seul = null; return; }
+    _seul ??= Timer(seulMax, () {
+      _seul = null;
+      if (_salle == s && s.remoteParticipants.isEmpty) _pause('Micro coupé : aucun autre abonné en vocal depuis 2 minutes. Touche le micro pour le rouvrir.');
+    });
+  }
+
+  /// Appli en arrière-plan (main.dart) : coupé au bout d'1 minute, pas rouvert tout seul au retour.
+  void arrierePlan(bool fond) {
+    _fond?.cancel();
+    _fond = null;
+    if (fond && _salle != null) {
+      _fond = Timer(fondMax, () { _fond = null; if (_salle != null) _pause("Micro coupé pendant que l'appli était en arrière-plan. Touche le micro pour le rouvrir."); });
+    }
+  }
+
+  Future<void> _pause(String texte) async {
+    await couper();
+    signaler();
+    maj();
+    toast(texte, 'info');
+  }
+
   void signaler() => envoyer({'type': 'micro', 'voix': actif, 'muet': muet});
 
   Future<void> couper() async {
+    _seul?.cancel(); _fond?.cancel(); _seul = _fond = null;
     final s = _salle;
     _salle = null;
     _ecoute?.dispose();

@@ -244,6 +244,9 @@ function creerAbonnement(base_, env = process.env) {
         const texte = String(await r.text()).trim().slice(0, 200);
         if (r.ok) return { ok: true, url: livekit.url };
         if (r.status === 401 || r.status === 403) return { ok: false, url: livekit.url, raison: `LiveKit refuse la clé : vérifie LIVEKIT_API_KEY et LIVEKIT_API_SECRET (la clé et son secret doivent aller ensemble). Réponse : ${texte}` };
+        // 429 « connection minutes limit exceeded » : les minutes du mois sont épuisées (offre gratuite : plafond strict,
+        // remis à zéro le 1er du mois). Les réglages sont bons, rien à changer sur Render.
+        if (r.status === 429 || /limit exceeded/i.test(texte)) return { ok: false, quota: true, url: livekit.url, raison: `Quota de minutes LiveKit épuisé pour ce mois : les réglages sont bons, rien à changer sur Render. Le micro revient le 1er du mois (offre gratuite), ou tout de suite en passant à une offre payante dans LiveKit Cloud (Billing). Réponse : ${texte}` };
         return { ok: false, url: livekit.url, raison: `LiveKit répond ${r.status} : vérifie LIVEKIT_URL. ${texte}` };
       } catch (e) {
         return { ok: false, url: livekit.url, raison: `Serveur vocal injoignable à ${livekit.url} : vérifie LIVEKIT_URL (ex. wss://ton-projet.livekit.cloud). ${String(e.message || e).slice(0, 120)}` };

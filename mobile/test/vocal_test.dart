@@ -22,6 +22,14 @@ Map<String, dynamic> vue() => {
 Widget cadre(Widget w, double largeur) => MaterialApp(theme: K.theme(), home: Scaffold(body: Center(child: SizedBox(width: largeur, child: w))));
 
 void main() {
+  test('quota LiveKit épuisé : reconnu, pour un message clair au joueur', () {
+    expect(Vocal.estQuota('ConnectException: 429 connection minutes limit exceeded. please contact the project owner'), isTrue);
+    expect(Vocal.estQuota(Exception('Connection minutes limit exceeded')), isTrue);
+    expect(Vocal.estQuota('Timeout'), isFalse);
+    app.vocal.arrierePlan(true); // pas de salon vocal ouvert : rien à couper, aucun minuteur
+    app.vocal.arrierePlan(false);
+  });
+
   test('initiale : première lettre en majuscule, émoji compris', () {
     expect(initiale('mamie'), 'M');
     expect(initiale('  kiki '), 'K');

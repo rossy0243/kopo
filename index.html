@@ -6,9 +6,6 @@
 <meta name="theme-color" content="#10233a">
 <meta name="description" content="Masano : le Kopo et Inter (8), les jeux de cartes qu'on joue entre amis. De 2 à 9 joueurs, en ligne ou autour de la table. Gratuit.">
 <link rel="icon" href="icons/masano-logo.svg" type="image/svg+xml">
-<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
-<link rel="icon" href="icons/favicon-48.png" sizes="48x48" type="image/png">
-<link rel="icon" href="icons/favicon-96.png" sizes="96x96" type="image/png">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -18,10 +15,10 @@
 <meta property="og:locale" content="fr_FR">
 <meta property="og:title" content="Masano · Kopo et Inter (8), les jeux de cartes entre amis">
 <meta property="og:description" content="Deux jeux de cartes, une seule appli. De 2 à 9 joueurs, en ligne ou autour de la table. Gratuit, viens jouer !">
-<link rel="canonical" href="__KOPO_SITE__">
-<meta property="og:url" content="__KOPO_SITE__">
-<meta property="og:image" content="__KOPO_SITE__icons/og-masano.png?v=2">
-<meta property="og:image:secure_url" content="__KOPO_SITE__icons/og-masano.png?v=2">
+<link rel="canonical" href="https://rossy0243.github.io/kopo/">
+<meta property="og:url" content="https://rossy0243.github.io/kopo/">
+<meta property="og:image" content="https://rossy0243.github.io/kopo/icons/og-masano.png?v=2">
+<meta property="og:image:secure_url" content="https://rossy0243.github.io/kopo/icons/og-masano.png?v=2">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Masano : Kopo et Inter (8), jeux de cartes entre amis">
@@ -29,8 +26,8 @@
 <title>Masano · Kopo et Inter (8)</title>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
-{"@type":"WebSite","name":"Masano","url":"__KOPO_SITE__","inLanguage":"fr"},
-{"@type":"VideoGame","name":"Masano · Kopo et Inter (8)","url":"__KOPO_SITE__","image":"__KOPO_SITE__icons/og-masano.png","description":"Le Kopo et Inter (8), les jeux de cartes qu'on joue entre amis. De 2 à 9 joueurs, en ligne, autour de la table ou contre les robots. Gratuit.","genre":["Jeu de cartes"],"inLanguage":"fr","gamePlatform":["Navigateur web","Android"],"applicationCategory":"GameApplication","operatingSystem":"Web, Android","numberOfPlayers":{"@type":"QuantitativeValue","minValue":2,"maxValue":9},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"sameAs":["https://play.google.com/store/apps/details?id=com.masano.masano"]}
+{"@type":"WebSite","name":"Masano","url":"https://rossy0243.github.io/kopo/","inLanguage":"fr"},
+{"@type":"VideoGame","name":"Masano · Kopo et Inter (8)","url":"https://rossy0243.github.io/kopo/","image":"https://rossy0243.github.io/kopo/icons/og-masano.png","description":"Le Kopo et Inter (8), les jeux de cartes qu'on joue entre amis. De 2 à 9 joueurs, en ligne, autour de la table ou contre les robots. Gratuit.","genre":["Jeu de cartes"],"inLanguage":"fr","gamePlatform":["Navigateur web","Android"],"applicationCategory":"GameApplication","operatingSystem":"Web, Android","numberOfPlayers":{"@type":"QuantitativeValue","minValue":2,"maxValue":9},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"sameAs":["https://play.google.com/store/apps/details?id=com.masano.masano"]}
 ]}
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -7397,7 +7394,7 @@ var qrcode = function() {
     return s;
   }
 
-  const Inter8Salle = { JEU, MIN, MAX, MODES, FORMULES, TOTAUX_CAHIER, TOTAL_CAHIER, totalCahierPour, DELAIS, PAUSE_ROBOT, DUREES, DELAI_ABSENT, DELAI_HOTE, DELAI_ANNONCE, RAPIDE, BORNES_RYTHME, appliquerRythme, entreRobots, NIVEAUX_ROBOTS, PLAGES_FORCE, forceRobots, niveauDuRobot, creerSalle, rendrePublique, choixRobot, reconnecter, tic, coupAutomatique, recevoir, deconnecter, vue, exporter, importer };
+  const Inter8Salle = { JEU, MIN, MAX, hasardManche, placerDonne, MODES, FORMULES, TOTAUX_CAHIER, TOTAL_CAHIER, totalCahierPour, DELAIS, PAUSE_ROBOT, DUREES, DELAI_ABSENT, DELAI_HOTE, DELAI_ANNONCE, RAPIDE, BORNES_RYTHME, appliquerRythme, entreRobots, NIVEAUX_ROBOTS, PLAGES_FORCE, forceRobots, niveauDuRobot, creerSalle, rendrePublique, choixRobot, reconnecter, tic, coupAutomatique, recevoir, deconnecter, vue, exporter, importer };
   if (enNode) module.exports = Inter8Salle;
   else root.Inter8Salle = Inter8Salle;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -8746,7 +8743,7 @@ svg .fx { transform-box: fill-box; transform-origin: center; }
   // Version de l'application, affichée dans Paramètres. À augmenter quand le serveur exige la nouvelle page
   // (« Version minimale » du tableau de bord).
   const VERSION = '1.1';
-  const BUILD = 'd535b6351fb7'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
+  const BUILD = '2ae6f778f29b'; // empreinte de index.html, posée par build.js (sert à voir qu'une nouvelle version est en ligne)
   const PREFS_DEFAUT = { vibrations: true, animations: 'normales', tri: 'couleur', confirmerToutPoser: false, quatreCouleurs: false, sonAutresCoupe: false, effetsSonores: true, musique: true, conseils: true };
   const prefs = Object.assign({}, PREFS_DEFAUT, stock.lire('kopo-prefs') || {});
   // La musique des menus était coupée par défaut : on l'allume une fois pour tous (le joueur peut la recouper).
@@ -10851,6 +10848,12 @@ svg .fx { transform-box: fill-box; transform-origin: center; }
   // touche le micro voit l'invitation à s'abonner, avec les prix. Sans serveur (relais MQTT), pas de micro.
   // Qui parle : son pseudo s'allume dans l'en-tête, ou son initiale quand la place manque, et son siège s'éclaire.
   const MICRO_ACTIF = true;
+  // LiveKit compte chaque minute de chaque joueur connecté au salon vocal, même seul ou téléphone en poche : le quota
+  // du mois partait vite. Le micro se coupe donc tout seul après 2 minutes sans autre abonné en vocal, ou 1 minute
+  // en arrière-plan ; un toucher sur le micro le rouvre. Comme dans l'appli (mobile/lib/commun/vocal.dart).
+  const VOCAL_SEUL_MS = 2 * 60e3, VOCAL_FOND_MS = 60e3;
+  // « connection minutes limit exceeded » (429) : minutes du mois épuisées, le micro est en pause pour tout le monde.
+  const quotaVocal = (e) => /limit exceeded|\b429\b/i.test(String((e && e.message) || e || ''));
   let chargementLiveKit = null;
   const chargerLiveKit = () => (window.LivekitClient ? Promise.resolve() : (chargementLiveKit = chargementLiveKit || new Promise((ok, ko) => {
     const s = document.createElement('script'); s.src = SERVEUR + '/vendor/livekit-client.js'; s.async = true;
@@ -10896,11 +10899,15 @@ svg .fx { transform-box: fill-box; transform-origin: center; }
       salle.on(LK.RoomEvent.TrackUnsubscribed, (piste) => piste.detach().forEach((a) => a.remove()));
       salle.on(LK.RoomEvent.ActiveSpeakersChanged, (ps) => this.nouveauxParleurs(ps.map((p) => p.identity)));
       salle.on(LK.RoomEvent.AudioPlaybackStatusChanged, () => this.dessiner());
+      salle.on(LK.RoomEvent.ParticipantConnected, () => this.suivreSeul());
+      salle.on(LK.RoomEvent.ParticipantDisconnected, () => this.suivreSeul());
       salle.on(LK.RoomEvent.Disconnected, () => { if (this.salle === salle) { this.salle = null; this.actif = false; this.muet = true; this.parleurs.clear(); this.signaler(); this.dessiner(); this.dessinerParleurs(); } });
-      try { await salle.connect(d.url, d.jeton); } catch (e) { if (this.salle === salle) this.salle = null; console.warn('Micro :', e); const r = String((e && e.message) || '').slice(0, 90); return toast('Micro : connexion au salon vocal impossible.' + (r ? ' (' + r + ')' : ''), 'echec'); }
+      try { await salle.connect(d.url, d.jeton); } catch (e) { if (this.salle === salle) this.salle = null; console.warn('Micro :', e); if (quotaVocal(e)) return toast('Le micro est en pause pour le moment. Réessaie plus tard.', 'info'); const r = String((e && e.message) || '').slice(0, 90); return toast('Micro : connexion au salon vocal impossible.' + (r ? ' (' + r + ')' : ''), 'echec'); }
       if (this.salle !== salle) { salle.disconnect(); return; }
       salle.startAudio().catch(() => {});
       this.actif = true; this.parler = !!d.parler; this.muet = true; this.coupeHote = !!d.coupeHote;
+      this.suivreSeul();
+      if (document.hidden) this.arrierePlan(true);
       if (d.parler) {
         try { await salle.localParticipant.setMicrophoneEnabled(true); this.muet = false; }
         catch (e) { toast('Micro non autorisé : tu entends les autres abonnés mais ils ne t\'entendent pas.', 'alerte'); }
@@ -10969,7 +10976,23 @@ svg .fx { transform-box: fill-box; transform-origin: center; }
       this.vue = v; this.dessiner(); this.dessinerParleurs();
       if (this.annoncer && v) { this.annoncer = false; const me = v.joueurs.find((j) => j.id === v.moi); if (me && !me.plus) setTimeout(annoncerMicro, 1200); }
     },
+    // Seul dans le salon vocal (aucun autre abonné connecté) : coupé au bout de 2 minutes.
+    suivreSeul() {
+      const s = this.salle;
+      if (!s || s.remoteParticipants.size) { clearTimeout(this.minuteurSeul); this.minuteurSeul = null; return; }
+      if (!this.minuteurSeul) this.minuteurSeul = setTimeout(() => {
+        this.minuteurSeul = null;
+        if (this.salle === s && !s.remoteParticipants.size) this.pause('Micro coupé : aucun autre abonné en vocal depuis 2 minutes. Touche le micro pour le rouvrir.');
+      }, VOCAL_SEUL_MS);
+    },
+    // Onglet caché ou téléphone en veille : coupé au bout d'1 minute (pas rouvert tout seul au retour).
+    arrierePlan(fond) {
+      clearTimeout(this.minuteurFond); this.minuteurFond = null;
+      if (fond && this.salle) this.minuteurFond = setTimeout(() => { this.minuteurFond = null; if (this.salle) this.pause('Micro coupé pendant que le jeu était en arrière-plan. Touche le micro pour le rouvrir.'); }, VOCAL_FOND_MS);
+    },
+    pause(texte) { this.couper(); this.signaler(); this.dessiner(); this.dessinerParleurs(); toast(texte, 'info'); },
     couper() {
+      clearTimeout(this.minuteurSeul); clearTimeout(this.minuteurFond); this.minuteurSeul = this.minuteurFond = null;
       const s = this.salle; this.salle = null;
       if (s) try { s.disconnect(); } catch (e) {}
       this.actif = false; this.muet = true; this.parleurs.clear();
@@ -11020,6 +11043,8 @@ svg .fx { transform-box: fill-box; transform-origin: center; }
       if (z.scrollWidth > z.clientWidth + 1) z.replaceChildren(ico('micro'), ...pastilles(true)); // pas la place : initiales
     },
   };
+
+  document.addEventListener('visibilitychange', () => vocal.arrierePlan(document.hidden));
 
   // Invitation à s'abonner (Kopo+) : ce que ça donne, les deux prix en francs congolais, et comment payer.
   async function ouvrirAbonnement(offre) {
