@@ -2376,6 +2376,9 @@ async function jouerPublique(joueurs, { parCode = false } = {}) {
     assert.ok(ok.ok); assert.match(vu, /^https:\/\/kopo-x\.livekit\.cloud\/rtc\/validate\?access_token=/);
     const refus = await ab.verifierLiveKit(async () => ({ ok: false, status: 401, text: async () => 'invalid API key' }));
     assert.ok(!refus.ok); assert.match(refus.raison, /LIVEKIT_API_SECRET/);
+    // Minutes du mois épuisées : pas « vérifie LIVEKIT_URL » (les réglages sont bons), mais le quota.
+    const quota = await ab.verifierLiveKit(async () => ({ ok: false, status: 429, text: async () => 'connection minutes limit exceeded. please contact the project owner' }));
+    assert.ok(!quota.ok && quota.quota); assert.match(quota.raison, /Quota de minutes LiveKit/); assert.doesNotMatch(quota.raison, /vérifie LIVEKIT_URL/);
     const loin = await ab.verifierLiveKit(async () => { throw new Error('getaddrinfo ENOTFOUND'); });
     assert.match(loin.raison, /injoignable/);
     assert.ok(!(await creerAbonnement(null, {}).verifierLiveKit()).ok);

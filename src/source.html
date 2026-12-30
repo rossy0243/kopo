@@ -4349,6 +4349,12 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
   // touche le micro voit l'invitation à s'abonner, avec les prix. Sans serveur (relais MQTT), pas de micro.
   // Qui parle : son pseudo s'allume dans l'en-tête, ou son initiale quand la place manque, et son siège s'éclaire.
   const MICRO_ACTIF = true;
+  // LiveKit compte chaque minute de chaque joueur connecté au salon vocal, même seul ou téléphone en poche : le quota
+  // du mois partait vite. Le micro se coupe donc tout seul après 2 minutes sans autre abonné en vocal, ou 1 minute
+  // en arrière-plan ; un toucher sur le micro le rouvre. Comme dans l'appli (mobile/lib/commun/vocal.dart).
+  const VOCAL_SEUL_MS = 2 * 60e3, VOCAL_FOND_MS = 60e3;
+  // « connection minutes limit exceeded » (429) : minutes du mois épuisées, le micro est en pause pour tout le monde.
+  const quotaVocal = (e) => /limit exceeded|\b429\b/i.test(String((e && e.message) || e || ''));
   let chargementLiveKit = null;
   const chargerLiveKit = () => (window.LivekitClient ? Promise.resolve() : (chargementLiveKit = chargementLiveKit || new Promise((ok, ko) => {
     const s = document.createElement('script'); s.src = SERVEUR + '/vendor/livekit-client.js'; s.async = true;
@@ -4394,11 +4400,15 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       salle.on(LK.RoomEvent.TrackUnsubscribed, (piste) => piste.detach().forEach((a) => a.remove()));
       salle.on(LK.RoomEvent.ActiveSpeakersChanged, (ps) => this.nouveauxParleurs(ps.map((p) => p.identity)));
       salle.on(LK.RoomEvent.AudioPlaybackStatusChanged, () => this.dessiner());
+      salle.on(LK.RoomEvent.ParticipantConnected, () => this.suivreSeul());
+      salle.on(LK.RoomEvent.ParticipantDisconnected, () => this.suivreSeul());
       salle.on(LK.RoomEvent.Disconnected, () => { if (this.salle === salle) { this.salle = null; this.actif = false; this.muet = true; this.parleurs.clear(); this.signaler(); this.dessiner(); this.dessinerParleurs(); } });
-      try { await salle.connect(d.url, d.jeton); } catch (e) { if (this.salle === salle) this.salle = null; console.warn('Micro :', e); const r = String((e && e.message) || '').slice(0, 90); return toast('Micro : connexion au salon vocal impossible.' + (r ? ' (' + r + ')' : ''), 'echec'); }
+      try { await salle.connect(d.url, d.jeton); } catch (e) { if (this.salle === salle) this.salle = null; console.warn('Micro :', e); if (quotaVocal(e)) return toast('Le micro est en pause pour le moment. Réessaie plus tard.', 'info'); const r = String((e && e.message) || '').slice(0, 90); return toast('Micro : connexion au salon vocal impossible.' + (r ? ' (' + r + ')' : ''), 'echec'); }
       if (this.salle !== salle) { salle.disconnect(); return; }
       salle.startAudio().catch(() => {});
       this.actif = true; this.parler = !!d.parler; this.muet = true; this.coupeHote = !!d.coupeHote;
+      this.suivreSeul();
+      if (document.hidden) this.arrierePlan(true);
       if (d.parler) {
         try { await salle.localParticipant.setMicrophoneEnabled(true); this.muet = false; }
         catch (e) { toast('Micro non autorisé : tu entends les autres abonnés mais ils ne t\'entendent pas.', 'alerte'); }
@@ -4467,7 +4477,23 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       this.vue = v; this.dessiner(); this.dessinerParleurs();
       if (this.annoncer && v) { this.annoncer = false; const me = v.joueurs.find((j) => j.id === v.moi); if (me && !me.plus) setTimeout(annoncerMicro, 1200); }
     },
+    // Seul dans le salon vocal (aucun autre abonné connecté) : coupé au bout de 2 minutes.
+    suivreSeul() {
+      const s = this.salle;
+      if (!s || s.remoteParticipants.size) { clearTimeout(this.minuteurSeul); this.minuteurSeul = null; return; }
+      if (!this.minuteurSeul) this.minuteurSeul = setTimeout(() => {
+        this.minuteurSeul = null;
+        if (this.salle === s && !s.remoteParticipants.size) this.pause('Micro coupé : aucun autre abonné en vocal depuis 2 minutes. Touche le micro pour le rouvrir.');
+      }, VOCAL_SEUL_MS);
+    },
+    // Onglet caché ou téléphone en veille : coupé au bout d'1 minute (pas rouvert tout seul au retour).
+    arrierePlan(fond) {
+      clearTimeout(this.minuteurFond); this.minuteurFond = null;
+      if (fond && this.salle) this.minuteurFond = setTimeout(() => { this.minuteurFond = null; if (this.salle) this.pause('Micro coupé pendant que le jeu était en arrière-plan. Touche le micro pour le rouvrir.'); }, VOCAL_FOND_MS);
+    },
+    pause(texte) { this.couper(); this.signaler(); this.dessiner(); this.dessinerParleurs(); toast(texte, 'info'); },
     couper() {
+      clearTimeout(this.minuteurSeul); clearTimeout(this.minuteurFond); this.minuteurSeul = this.minuteurFond = null;
       const s = this.salle; this.salle = null;
       if (s) try { s.disconnect(); } catch (e) {}
       this.actif = false; this.muet = true; this.parleurs.clear();
@@ -4518,6 +4544,8 @@ try { (function () { var p = JSON.parse(localStorage.getItem('kopo-prefs') || '{
       if (z.scrollWidth > z.clientWidth + 1) z.replaceChildren(ico('micro'), ...pastilles(true)); // pas la place : initiales
     },
   };
+
+  document.addEventListener('visibilitychange', () => vocal.arrierePlan(document.hidden));
 
   // Invitation à s'abonner (Kopo+) : ce que ça donne, les deux prix en francs congolais, et comment payer.
   async function ouvrirAbonnement(offre) {
