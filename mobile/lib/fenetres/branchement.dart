@@ -2,6 +2,7 @@
 import 'dart:async';
 
 import '../ecrans/accueil.dart' show proposerLienBande, lienBandeVu;
+import '../commun/liens_appli.dart';
 import '../etat.dart';
 import '../reseau/google.dart';
 import '../reseau/push.dart';
@@ -50,7 +51,7 @@ void brancherFenetres() {
     if (RegExp(r'^[A-Z0-9]{6}$').hasMatch(parrain)) app.noterParrain(parrain);
     final avecBande = RegExp(r'^[A-Z0-9]{6}$').hasMatch(bande);
     if (avecBande) app.noterBande(bande);
-    void ouvrir() {
+    void ouvrirLien() {
       if (jeu != null && app.ecran == 'accueil') app.jeu = jeu;
       if (table) {
         if (app.ecran != 'accueil') { app.toast("Invitation à la table $code : termine ta partie d'abord.", Niv.alerte); return; }
@@ -62,6 +63,13 @@ void brancherFenetres() {
       }
     }
     if (!table && !avecBande && jeu == null) return;
+    // Ouverte par le bandeau du navigateur (masano://ouvrir) : le lien n'est pas venu droit dans l'appli. On propose
+    // le réglage qui évite le détour (et l'onglet laissé ouvert à chaque lien).
+    // L'astuce passe d'abord, puis la table (ou la Bande) s'ouvre comme d'habitude.
+    Future<void> ouvrir() async {
+      if (u.scheme == 'masano' && app.ecran == 'accueil' && await LiensAppli.astuceAMontrer()) { proposerLiensDirects(apres: ouvrirLien); return; }
+      ouvrirLien();
+    }
     // Au lancement, on attend que l'accueil soit prêt.
     if (app.ecran == 'splash') {
       var n = 0;

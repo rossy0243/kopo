@@ -96,6 +96,10 @@ Pour une version à installer : `flutter build apk --release` (Android) ou `flut
    - Contrôle sur un téléphone branché : `adb shell pm get-app-links com.masano.masano` (`masano.online: verified`).
      Android vérifie à l'installation et à chaque mise à jour. Si le téléphone dit autre chose : *Paramètres → Applis →
      Masano → Ouvrir par défaut → Ouvrir les liens compatibles*, puis ajouter `masano.online`.
+   - **Dans l'appli (Android 12+)** : `MainActivity.kt` lit cet état (canal `masano/liens`, `DomainVerificationManager`).
+     S'il n'est pas bon, *Paramètres → Liens Masano* propose « Ouvrir les liens dans l'appli » (réglage *Ouvrir par défaut*),
+     et l'appli ouverte par le bandeau du navigateur (`masano://ouvrir`) le propose aussi, 3 fois au plus
+     (`commun/liens_appli.dart`). Sans ça, chaque lien passe par le navigateur et y laisse un onglet.
    - **iPhone** : `Runner.entitlements` déclare `applinks:masano.online` ; iOS lit
      `https://masano.online/.well-known/apple-app-site-association` (identifiant d'équipe Apple + `com.masano.masano`).
      Ce fichier est créé par `build.js` quand `APPLE_TEAM_ID` (identifiant d'équipe, 10 caractères) est réglé sur le site

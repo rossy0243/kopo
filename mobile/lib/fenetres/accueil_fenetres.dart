@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../commun/liens_appli.dart';
 import '../commun/retention.dart';
 import '../commun/stock.dart';
 import '../commun/theme.dart';
@@ -523,3 +524,23 @@ void fenetreJouerEnLigne() {
 
 /// Le Fleuve ouvert (à tous ou aux testeurs) : Règles → Le Fleuve.
 bool get _fleuveOuvert => app.enLigne && app.config?['fleuve'] != null && app.config?['fleuve'] != 'ferme';
+
+// ---------------------------------------------------------------- Liens Masano → appli (Android 12+)
+// Montré quand l'appli vient d'être ouverte par le bandeau « Ouvrir dans l'appli » du navigateur : sur ce téléphone, les
+// liens Masano passent par le navigateur (et y laissent un onglet à chaque fois). Un réglage d'Android y remédie.
+// apres : ce que le lien demandait (rejoindre la table…), ouvert ensuite dans tous les cas.
+void proposerLiensDirects({VoidCallback? apres}) {
+  void suite() { app.fermerFenetre(); apres?.call(); }
+  app.ouvrirFenetre((context) => Fenetre(titre: "Ouvrir les liens dans l'appli", enfants: [
+        Text("Sur ce téléphone, les liens Masano passent d'abord par le navigateur, qui garde un onglet ouvert à chaque fois.", style: K.texte(15)),
+        const Ecart(8),
+        const Muet("Pour qu'ils ouvrent directement l'appli : dans le réglage qui s'ouvre, active « Ouvrir les liens compatibles », puis coche masano.online.", taille: 13),
+        const Ecart(12),
+        Btn.principal('Régler maintenant', large: true, onTap: () async {
+          suite();
+          if (!await LiensAppli.ouvrirReglages()) app.toast('Réglages introuvables : Paramètres du téléphone > Applis > Masano > Ouvrir par défaut.', Niv.alerte);
+        }),
+        const Ecart(8),
+        Btn('Plus tard', large: true, onTap: suite),
+      ]), 'liens-appli');
+}
