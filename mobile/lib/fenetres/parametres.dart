@@ -1,6 +1,7 @@
 // Paramètres : son et vibrations, jeu, affichage, notifications, compte (pseudo, Google, amis, bloqués), aide.
 import 'package:flutter/material.dart';
 
+import '../commun/liens_appli.dart';
 import '../commun/sons.dart';
 import '../commun/stock.dart';
 import '../commun/theme.dart';
@@ -49,12 +50,13 @@ class _Parametres extends StatefulWidget {
   State<_Parametres> createState() => _ParametresState();
 }
 
-class _ParametresState extends State<_Parametres> {
+class _ParametresState extends State<_Parametres> with WidgetsBindingObserver {
   late final pseudo = TextEditingController(text: app.pseudo);
   Map<String, dynamic> quota = _quotaLocal();
   bool? lie;
   Map? etatPush;
   bool pushIci = Push.actif;
+  bool? liens; // liens masano.online ouverts directement dans l'appli (Android 12+ seulement, sinon null)
   final focus = FocusNode();
 
   @override
@@ -65,10 +67,18 @@ class _ParametresState extends State<_Parametres> {
       Api.get('/push').then((e) { if (mounted) setState(() => etatPush = e as Map); }).catchError((_) => null);
     }
     focus.addListener(() { if (!focus.hasFocus) _validerPseudo(); });
+    WidgetsBinding.instance.addObserver(this);
+    _lireLiens();
   }
 
+  void _lireLiens() => LiensAppli.actifs().then((v) { if (mounted) setState(() => liens = v); });
+
+  // Retour des réglages du téléphone : l'état des liens a pu changer.
   @override
-  void dispose() { focus.dispose(); super.dispose(); }
+  void didChangeAppLifecycleState(AppLifecycleState etat) { if (etat == AppLifecycleState.resumed) _lireLiens(); }
+
+  @override
+  void dispose() { WidgetsBinding.instance.removeObserver(this); focus.dispose(); super.dispose(); }
 
   void _bascule(String cle, [VoidCallback? apres]) { app.prefs[cle] = !(app.prefs[cle] == true); app.enregistrerPrefs(); apres?.call(); setState(() {}); }
 
@@ -141,6 +151,19 @@ class _ParametresState extends State<_Parametres> {
             Bascule(texte, prefsPush[t] != false, (v) async {
               try { final r = await Api.patch('/push/prefs', {t: v}); setState(() => etatPush = {...etatPush!, 'prefs': r['prefs']}); } catch (e) { app.toast(messageErreur(e), Niv.echec); }
             }, aide: aide),
+        ],
+      ],
+      // Liens Masano reçus (WhatsApp, SMS…) : directement dans l'appli, ou par le navigateur (un onglet de plus à chaque lien).
+      if (liens != null) ...[
+        const Titre3('Liens Masano'),
+        if (liens == true)
+          Row(children: [Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text("S'ouvrent dans l'appli", style: K.texte(15)), const Muet('Tables, Bandes et invitations, sans passer par le navigateur', taille: 12)])), Text('✓', style: K.texte(18, couleur: K.good, poids: FontWeight.w700))])
+        else ...[
+          const Muet("Les liens Masano passent par le navigateur. Dans le réglage qui s'ouvre : « Ouvrir les liens compatibles », puis ajoute masano.online.", taille: 13),
+          const Ecart(6),
+          Btn("Ouvrir les liens dans l'appli", large: true, onTap: () async {
+            if (!await LiensAppli.ouvrirReglages()) app.toast("Réglages introuvables : Paramètres du téléphone > Applis > Masano > Ouvrir par défaut.", Niv.alerte);
+          }),
         ],
       ],
       const Titre3('Compte'),
